@@ -3,243 +3,866 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f172a'/%3E%3Ctext x='50%25' y='55%25' dominant-baseline='middle' text-anchor='middle' fill='white' font-family='sans-serif' font-weight='bold' font-size='14'%3E3D%3C/text%3E%3C/svg%3E" />
-  <title>工程制图 3D 交互立体图浏览器（圆柱 & 正四棱锥开缺口）</title>
-  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%23162436'/%3E%3Cpath d='M16 5 L26 11 L26 21 L16 27 L6 21 L6 11 Z' fill='none' stroke='%23f4f6f3' stroke-width='2'/%3E%3Cpath d='M16 5 L16 16 L26 11 M16 16 L6 11 M16 16 L16 27' fill='none' stroke='%237dd3fc' stroke-width='1.5'/%3E%3C/svg%3E" />
+  <title>工程制图立体模型图册</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <style>
+    :root {
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --stage: #fafcfe;
+      --stage-dot: #dce3ec;
+      --border: #e6ecf2;
+      --border-strong: #d3dde8;
+      --ink: #1e293b;
+      --ink-muted: #64748b;
+      --ink-faint: #94a3b8;
+      --accent: #2563eb;
+      --accent-soft: #eff6ff;
+      --accent-border: #bfdbfe;
+      --coral: #e11d48;
+      --radius-lg: 14px;
+      --radius-md: 10px;
+      --radius-sm: 8px;
+      --shadow-card: 0 2px 12px rgba(15, 23, 42, 0.045);
+      --shadow-float: 0 4px 16px rgba(15, 23, 42, 0.07);
+      --font-sans: "PingFang SC", "Noto Sans SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
     html, body {
       margin: 0;
       padding: 0;
       height: 100%;
+      width: 100%;
       overflow: hidden;
-      font-family: "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
-      background: #f8fafc;
-      color: #0f172a;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
       user-select: none;
     }
-    #viewport-wrap {
+
+    /* Clean Airy 3-Column Study Shell */
+    .sheet-outer {
+      height: 100%;
+      width: 100%;
+      padding: 12px;
+      display: flex;
+    }
+
+    .sheet-frame {
+      flex: 1;
+      min-width: 0;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 224px minmax(0, 1fr) 280px;
+      grid-template-rows: minmax(0, 1fr);
+      gap: 12px;
+    }
+
+    /* Left Rail: Clean Problem List */
+    .rail-left {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-card);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .sheet-brand {
+      padding: 18px 16px 14px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .sheet-brand h1 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      color: var(--ink);
+      line-height: 1.3;
+    }
+
+    .sheet-brand p {
+      margin: 4px 0 0;
+      font-size: 12px;
+      color: var(--ink-muted);
+      line-height: 1.4;
+    }
+
+    .specimen-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .specimen-item {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 10px;
+      border: 1px solid transparent;
+      border-radius: var(--radius-md);
+      background: transparent;
+      color: var(--ink);
+      text-align: left;
+      cursor: pointer;
+      font-family: inherit;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .specimen-item:hover {
+      background: #f8fafc;
+    }
+
+    .specimen-item:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: -2px;
+    }
+
+    .specimen-item.is-active {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+    }
+
+    .specimen-num {
+      flex-shrink: 0;
+      min-width: 30px;
+      height: 24px;
+      padding: 0 6px;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--ink-muted);
+      background: #f1f5f9;
+      transition: background-color 0.15s ease, color 0.15s ease;
+    }
+
+    .specimen-item.is-active .specimen-num {
+      background: var(--accent);
+      color: #ffffff;
+    }
+
+    .specimen-text {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .specimen-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .specimen-sub {
+      font-size: 11px;
+      color: var(--ink-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Center Stage: Bright Studio Dot Paper */
+    .stage-center {
       position: relative;
+      min-width: 0;
+      min-height: 0;
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-card);
+      background-color: var(--stage);
+      background-image:
+        radial-gradient(circle at 50% 45%, rgba(255, 255, 255, 0.9) 0%, rgba(244, 247, 251, 0.5) 75%),
+        radial-gradient(var(--stage-dot) 1px, transparent 1px);
+      background-size: 100% 100%, 22px 22px;
+      overflow: hidden;
+    }
+
+    #three-canvas {
+      display: block;
       width: 100%;
       height: 100%;
-      overflow: hidden;
-      background: radial-gradient(circle at 50% 42%, #ffffff 0%, #f1f5f9 70%, #e2e8f0 100%);
       cursor: grab;
       touch-action: none;
     }
-    #viewport-wrap:active {
+
+    #three-canvas:active {
       cursor: grabbing;
     }
+
+    #labels-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 10;
+    }
+
     .vertex-label {
       position: absolute;
       transform: translate(-50%, -50%);
       pointer-events: none;
-      font-size: 12px;
-      font-weight: 700;
-      color: #b91c1c;
-      background: rgba(255, 255, 255, 0.9);
-      border: 1.5px solid #dc2626;
-      border-radius: 9999px;
       width: 22px;
       height: 22px;
+      border-radius: 50%;
+      border: 1.5px solid var(--coral);
+      background: rgba(255, 255, 255, 0.96);
+      color: var(--coral);
+      font-size: 11px;
+      font-weight: 700;
       display: flex;
       align-items: center;
       justify-content: center;
-      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.14);
-      transition: opacity 0.15s ease;
+      box-shadow: 0 2px 6px rgba(225, 29, 72, 0.16);
+      transition: opacity 0.12s ease;
     }
-    .btn-active {
-      background-color: #0f172a !important;
-      color: #ffffff !important;
-      border-color: #0f172a !important;
+
+    /* Minimalist Floating Top Toolbar */
+    .stage-toolbar {
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      right: 14px;
+      z-index: 25;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      pointer-events: none;
     }
-    .toggle-active {
-      background-color: #eff6ff !important;
-      color: #1d4ed8 !important;
-      border-color: #3b82f6 !important;
+
+    .toolbar-right {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      pointer-events: auto;
+    }
+
+    .tool-group {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px;
+      gap: 2px;
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-float);
+      pointer-events: auto;
+    }
+
+    .tool-btn {
+      padding: 5px 11px;
+      border: 0;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--ink-muted);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: background-color 0.14s ease, color 0.14s ease;
+    }
+
+    .tool-btn:hover {
+      background: #f1f5f9;
+      color: var(--ink);
+    }
+
+    .tool-btn:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: -2px;
+    }
+
+    .tool-btn.is-active {
+      background: var(--ink);
+      color: #ffffff;
+    }
+
+    .tool-btn.is-accent {
+      background: var(--accent);
+      color: #ffffff;
+    }
+
+    .help-icon {
+      width: 14px;
+      height: 14px;
+      flex-shrink: 0;
+    }
+
+    /* Bottom-Left Live 3D Axis Triad + Minimal Status Pill */
+    .axis-hud {
+      position: absolute;
+      bottom: 14px;
+      left: 14px;
+      z-index: 20;
+      display: flex;
+      align-items: flex-end;
+      gap: 10px;
+      pointer-events: none;
+    }
+
+    #axis-canvas {
+      width: 68px;
+      height: 68px;
+      background: rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(6px);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-card);
+      display: block;
+    }
+
+    .status-strip {
+      background: rgba(255, 255, 255, 0.9);
+      backdrop-filter: blur(6px);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-card);
+      padding: 7px 12px;
+      font-size: 12px;
+      color: var(--ink-muted);
+      line-height: 1.45;
+    }
+
+    .status-strip strong {
+      color: var(--ink);
+      font-weight: 600;
+    }
+
+    /* Right Column: Minimalist Study Inspector */
+    .rail-right {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-card);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow-y: auto;
+    }
+
+    .inspector-head {
+      padding: 16px 16px 14px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .specimen-badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 11px;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+
+    .inspector-title {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--ink);
+      line-height: 1.35;
+    }
+
+    .block-section {
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .block-section:last-child {
+      border-bottom: 0;
+    }
+
+    .block-heading {
+      margin: 0 0 10px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--ink-muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .control-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .switch-btn {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: var(--surface);
+      color: var(--ink);
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .switch-btn:hover {
+      border-color: var(--border-strong);
+      background: #f8fafc;
+    }
+
+    .switch-btn:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: -2px;
+    }
+
+    .switch-btn.is-on {
+      border-color: var(--accent-border);
+      background: var(--accent-soft);
+      color: var(--ink);
+      font-weight: 600;
+    }
+
+    .switch-state {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      color: var(--ink-muted);
+      background: #f1f5f9;
+      transition: background-color 0.15s ease, color 0.15s ease;
+    }
+
+    .switch-btn.is-on .switch-state {
+      background: var(--accent);
+      color: #ffffff;
+    }
+
+    .legend-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 12.5px;
+      color: var(--ink-muted);
+      line-height: 1.45;
+    }
+
+    .legend-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+    }
+
+    .legend-swatch {
+      width: 12px;
+      height: 12px;
+      margin-top: 3px;
+      border-radius: 4px;
+      border: 1px solid rgba(30, 41, 59, 0.18);
+      flex-shrink: 0;
+    }
+
+    .note-body {
+      margin: 0;
+      font-size: 12.5px;
+      line-height: 1.7;
+      color: var(--ink);
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--accent);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+    }
+
+    /* Clean Study-Guide Help Modal */
+    .help-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(15, 23, 42, 0.32);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .help-backdrop.is-open {
+      display: flex;
+    }
+
+    .help-dialog {
+      width: min(480px, 100%);
+      max-height: calc(100vh - 32px);
+      overflow-y: auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      box-shadow: 0 20px 44px rgba(15, 23, 42, 0.14);
+      color: var(--ink);
+      user-select: text;
+    }
+
+    .help-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 20px 14px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .help-title {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .help-close {
+      padding: 5px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #f8fafc;
+      color: var(--ink-muted);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 0.14s ease, color 0.14s ease;
+    }
+
+    .help-close:hover {
+      background: var(--ink);
+      border-color: var(--ink);
+      color: #ffffff;
+    }
+
+    .help-close:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+
+    .help-body {
+      padding: 16px 20px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      font-size: 13px;
+      line-height: 1.6;
+    }
+
+    .help-section h3 {
+      margin: 0 0 6px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--accent);
+    }
+
+    .help-list {
+      margin: 0;
+      padding-left: 16px;
+      color: var(--ink-muted);
+      font-size: 12.5px;
+      line-height: 1.7;
+    }
+
+    .help-list li {
+      margin-bottom: 3px;
+    }
+
+    .help-list strong {
+      color: var(--ink);
+      font-weight: 600;
+    }
+
+    .kbd-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px 12px;
+      font-size: 12px;
+      color: var(--ink-muted);
+    }
+
+    .kbd-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .kbd-key {
+      display: inline-block;
+      min-width: 30px;
+      padding: 2px 7px;
+      text-align: center;
+      border: 1px solid var(--border-strong);
+      border-radius: 6px;
+      background: #f8fafc;
+      color: var(--ink);
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    /* Responsive: Tablet & Mobile */
+    @media (max-width: 1040px) {
+      .sheet-outer {
+        padding: 8px;
+      }
+      .sheet-frame {
+        grid-template-columns: 1fr;
+        grid-template-rows: auto minmax(300px, 1fr) auto;
+        gap: 8px;
+      }
+      .sheet-brand {
+        padding: 12px 14px 10px;
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .sheet-brand p {
+        margin: 0;
+      }
+      .specimen-list {
+        flex-direction: row;
+        overflow-x: auto;
+        overflow-y: hidden;
+        padding: 8px;
+      }
+      .specimen-item {
+        width: auto;
+        flex-shrink: 0;
+        padding: 7px 10px;
+      }
+      .rail-right {
+        max-height: 36vh;
+      }
+      .control-stack {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      * {
+        transition: none !important;
+      }
     }
   </style>
 </head>
-<body class="flex flex-col h-screen w-screen overflow-hidden">
-  <!-- Top Header Bar -->
-  <header class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 bg-white border-b border-slate-200 shadow-sm z-20 shrink-0">
-    <div class="flex items-center gap-2.5">
-      <div class="w-8 h-8 rounded-lg bg-slate-900 text-white flex items-center justify-center font-bold text-sm shadow-sm">
-        3D
-      </div>
-      <div>
-        <h1 class="text-sm sm:text-base font-bold text-slate-900 leading-tight">工程制图 · 开缺口形体 3D 浏览器</h1>
-        <p class="text-[11px] text-slate-500 hidden sm:block">左键拖拽旋转 · 滚轮缩放 · 右键平移 · 点击下方按钮切换标准三视图</p>
-      </div>
-    </div>
+<body>
+  <div class="sheet-outer">
+    <div class="sheet-frame">
+      <!-- Left Rail: 7 Exam Specimens -->
+      <aside class="rail-left" aria-label="题目列表">
+        <div class="sheet-brand">
+          <h1>工程制图 · 立体模型</h1>
+          <p>7 道组合体与截交线练习</p>
+        </div>
+        <div id="specimen-list" class="specimen-list" role="tablist" aria-label="切换题目模型"></div>
+      </aside>
 
-    <!-- Model Tabs -->
-    <div class="flex flex-wrap items-center gap-1 bg-slate-100 p-1 rounded-xl">
-      <button id="tab-solid1" type="button"
-        class="model-tab px-2.5 py-1 text-xs font-semibold rounded-lg border border-transparent transition-all btn-active">
-        题1 圆柱缺口
-      </button>
-      <button id="tab-solid2" type="button"
-        class="model-tab px-2.5 py-1 text-xs font-semibold rounded-lg border border-transparent text-slate-600 hover:text-slate-900 transition-all">
-        题2 棱锥缺口
-      </button>
-      <button id="tab-solid3" type="button"
-        class="model-tab px-2.5 py-1 text-xs font-semibold rounded-lg border border-transparent text-slate-600 hover:text-slate-900 transition-all">
-        题七 正等轴测
-      </button>
-      <button id="tab-solid4" type="button"
-        class="model-tab px-2.5 py-1 text-xs font-semibold rounded-lg border border-transparent text-slate-600 hover:text-slate-900 transition-all">
-        题2 补俯视图
-      </button>
-      <button id="tab-solid5" type="button"
-        class="model-tab px-2.5 py-1 text-xs font-semibold rounded-lg border border-transparent text-slate-600 hover:text-slate-900 transition-all">
-        题5 补俯视图
-      </button>
-      <button id="tab-solid6" type="button"
-        class="model-tab px-2.5 py-1 text-xs font-semibold rounded-lg border border-transparent text-slate-600 hover:text-slate-900 transition-all">
-        题3 补左视图
-      </button>
-      <button id="tab-solid7" type="button"
-        class="model-tab px-2.5 py-1 text-xs font-semibold rounded-lg border border-transparent text-slate-600 hover:text-slate-900 transition-all">
-        题4 补左视图
-      </button>
-    </div>
-  </header>
+      <!-- Center Stage: 3D Viewport -->
+      <main id="viewport-wrap" class="stage-center">
+        <canvas id="three-canvas"></canvas>
+        <div id="labels-layer"></div>
 
-  <!-- Main Content -->
-  <div class="flex-1 flex flex-col lg:flex-row min-h-0 relative">
-    <!-- 3D Viewport -->
-    <div id="viewport-wrap" class="flex-1 min-h-[320px]">
-      <canvas id="three-canvas" class="block w-full h-full"></canvas>
-      <div id="labels-layer" class="absolute inset-0 pointer-events-none overflow-hidden"></div>
+        <!-- Minimalist Floating Top Toolbar -->
+        <div class="stage-toolbar">
+          <div class="tool-group" role="group" aria-label="标准视角">
+            <button id="view-iso" type="button" class="tool-btn view-btn is-active">等轴测</button>
+            <button id="view-front" type="button" class="tool-btn view-btn">主视图</button>
+            <button id="view-top" type="button" class="tool-btn view-btn">俯视图</button>
+            <button id="view-left" type="button" class="tool-btn view-btn">左视图</button>
+            <button id="view-reset" type="button" class="tool-btn" title="恢复默认视角与缩放">重置</button>
+          </div>
 
-      <!-- Floating View Preset Bar -->
-      <div class="absolute top-3 left-3 right-3 z-30 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
-        <div class="flex flex-wrap items-center gap-1.5 bg-white/90 backdrop-blur-md p-1.5 rounded-xl border border-slate-200/90 shadow-sm pointer-events-auto">
-          <button id="view-iso" type="button" class="view-btn px-2.5 py-1 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-all btn-active">立体图</button>
-          <button id="view-front" type="button" class="view-btn px-2.5 py-1 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-all">主视图</button>
-          <button id="view-top" type="button" class="view-btn px-2.5 py-1 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-all">俯视图</button>
-          <button id="view-left" type="button" class="view-btn px-2.5 py-1 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-all">左视图</button>
+          <div class="toolbar-right">
+            <div class="tool-group" role="group" aria-label="投影方式">
+              <button id="proj-persp" type="button" class="tool-btn is-accent">透视</button>
+              <button id="proj-ortho" type="button" class="tool-btn">正交投影</button>
+            </div>
+            <div class="tool-group" role="group" aria-label="帮助">
+              <button id="btn-help" type="button" class="tool-btn" aria-haspopup="dialog" aria-controls="help-modal" title="查看操作说明与快捷键">
+                <svg class="help-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+                  <circle cx="8" cy="8" r="6.5" />
+                  <path d="M6.2 6.2a1.8 1.8 0 1 1 2.7 1.55c-.55.34-.9.68-.9 1.35" stroke-linecap="round" />
+                  <circle cx="8" cy="11.5" r="0.6" fill="currentColor" stroke="none" />
+                </svg>
+                <span>使用说明</span>
+              </button>
+            </div>
+          </div>
         </div>
 
-        <div class="flex items-center gap-1.5 bg-white/90 backdrop-blur-md p-1.5 rounded-xl border border-slate-200/90 shadow-sm pointer-events-auto">
-          <button id="proj-persp" type="button" class="px-2.5 py-1 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-700 transition-all btn-active">透视</button>
-          <button id="proj-ortho" type="button" class="px-2.5 py-1 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-700 transition-all">正交(三视图)</button>
+        <!-- Bottom-Left Live 3D Coordinate Triad + Status -->
+        <div class="axis-hud">
+          <canvas id="axis-canvas" width="136" height="136" aria-hidden="true"></canvas>
+          <div class="status-strip">
+            视角：<strong id="view-status">等轴测立体图</strong> · <strong id="proj-status">透视投影</strong>
+          </div>
         </div>
-      </div>
+      </main>
 
-      <!-- Current View Badge -->
-      <div class="absolute bottom-3 left-3 bg-white/85 backdrop-blur-sm px-3 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-600 shadow-sm pointer-events-none">
-        当前视角：<span id="view-status" class="font-bold text-slate-900">等轴测立体图</span>
-        <span class="mx-1.5 text-slate-300">|</span>
-        投影：<span id="proj-status" class="font-semibold text-blue-700">透视投影</span>
+      <!-- Right Rail: Clean Study Panel -->
+      <aside class="rail-right" aria-label="视图控制与读图说明">
+        <div class="inspector-head">
+          <div id="tb-code" class="specimen-badge">三-1 / 圆柱截交线</div>
+          <h2 id="tb-name" class="inspector-title">直立圆柱开缺口</h2>
+        </div>
+
+        <div class="block-section">
+          <h3 class="block-heading">显示选项</h3>
+          <div class="control-stack">
+            <button id="toggle-xray" type="button" class="switch-btn">
+              <span>半透明透视（看虚线）</span>
+              <span id="badge-xray" class="switch-state">关</span>
+            </button>
+            <button id="toggle-ghost" type="button" class="switch-btn is-on">
+              <span>原形体虚轮廓</span>
+              <span id="badge-ghost" class="switch-state">开</span>
+            </button>
+            <button id="toggle-labels" type="button" class="switch-btn is-on">
+              <span>关键顶点编号</span>
+              <span id="badge-labels" class="switch-state">开</span>
+            </button>
+            <button id="toggle-spin" type="button" class="switch-btn">
+              <span>缓慢旋转展示</span>
+              <span id="badge-spin" class="switch-state">关</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="block-section">
+          <h3 class="block-heading">截平面图例</h3>
+          <div id="legend-list" class="legend-list"></div>
+        </div>
+
+        <div class="block-section">
+          <h3 class="block-heading">解题要点</h3>
+          <p id="study-tip" class="note-body"></p>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- Help Dialog -->
+  <div id="help-modal" class="help-backdrop" role="dialog" aria-modal="true" aria-labelledby="help-modal-title" aria-hidden="true">
+    <div class="help-dialog">
+      <div class="help-header">
+        <h2 id="help-modal-title" class="help-title">使用说明</h2>
+        <button id="btn-help-close" type="button" class="help-close">关闭</button>
+      </div>
+      <div class="help-body">
+        <div class="help-section">
+          <h3>视角与鼠标操作</h3>
+          <ul class="help-list">
+            <li><strong>旋转与平移：</strong>左键拖拽自由旋转模型，滚轮（或双指）缩放，右键（或 Shift + 左键）平移画面。</li>
+            <li><strong>核对三视图：</strong>点击顶部「主视图 / 俯视图 / 左视图」会自动切为无畸变的正交投影，便于与试卷三视图逐线对照。</li>
+          </ul>
+        </div>
+        <div class="help-section">
+          <h3>右侧显示选项</h3>
+          <ul class="help-list">
+            <li><strong>半透明透视：</strong>透明显示形体表面，直接观察内部被遮挡的虚线轮廓与通槽结构。</li>
+            <li><strong>原形体虚轮廓与顶点编号：</strong>对比切割前的完整母体，并对照截交线关键交点编号。</li>
+          </ul>
+        </div>
+        <div class="help-section">
+          <h3>常用快捷键</h3>
+          <div class="kbd-grid">
+            <div class="kbd-item"><span class="kbd-key">1–7</span><span>切换七道题目模型</span></div>
+            <div class="kbd-item"><span class="kbd-key">V</span><span>恢复等轴测立体图</span></div>
+            <div class="kbd-item"><span class="kbd-key">F / T / L</span><span>主视图 / 俯视图 / 左视图</span></div>
+            <div class="kbd-item"><span class="kbd-key">O</span><span>切换透视 / 正交投影</span></div>
+            <div class="kbd-item"><span class="kbd-key">X</span><span>开关半透明透视</span></div>
+            <div class="kbd-item"><span class="kbd-key">?</span><span>打开或关闭使用说明</span></div>
+          </div>
+        </div>
       </div>
     </div>
-
-    <!-- Side Control & Guide Panel -->
-    <aside class="w-full lg:w-80 bg-white border-t lg:border-t-0 lg:border-l border-slate-200 p-4 flex flex-col gap-3.5 overflow-y-auto shrink-0 z-10 max-h-[38vh] lg:max-h-none">
-      <div>
-        <h2 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">显示控制</h2>
-        <div class="grid grid-cols-2 lg:grid-cols-1 gap-2">
-          <button id="toggle-xray" type="button"
-            class="flex items-center justify-between px-3 py-2 text-xs font-semibold rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-all">
-            <span>半透明透视（看虚线）</span>
-            <span id="badge-xray" class="text-[11px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-500">关</span>
-          </button>
-          <button id="toggle-ghost" type="button"
-            class="flex items-center justify-between px-3 py-2 text-xs font-semibold rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-all toggle-active">
-            <span>显示被切去轮廓</span>
-            <span id="badge-ghost" class="text-[11px] px-1.5 py-0.5 rounded bg-blue-100 text-blue-700">开</span>
-          </button>
-          <button id="toggle-labels" type="button"
-            class="flex items-center justify-between px-3 py-2 text-xs font-semibold rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-all toggle-active">
-            <span>关键点编号 (1~8)</span>
-            <span id="badge-labels" class="text-[11px] px-1.5 py-0.5 rounded bg-blue-100 text-blue-700">开</span>
-          </button>
-          <button id="toggle-spin" type="button"
-            class="flex items-center justify-between px-3 py-2 text-xs font-semibold rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-all">
-            <span>自动缓慢旋转</span>
-            <span id="badge-spin" class="text-[11px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-500">关</span>
-          </button>
-        </div>
-      </div>
-
-      <!-- Color Legend -->
-      <div class="bg-slate-50 rounded-xl p-3 border border-slate-200/80">
-        <h2 class="text-xs font-bold text-slate-700 mb-2">截平面图例</h2>
-        <div id="legend-list" class="space-y-1.5 text-xs text-slate-600"></div>
-      </div>
-
-      <!-- Spatial Understanding Tip -->
-      <div class="bg-sky-50/80 rounded-xl p-3 border border-sky-200/80">
-        <h2 class="text-xs font-bold text-sky-900 mb-1.5">作图要点提示</h2>
-        <p id="study-tip" class="text-xs text-sky-800 leading-relaxed"></p>
-      </div>
-    </aside>
   </div>
 
   <script>
     (function () {
       const wrap = document.getElementById("viewport-wrap");
       const canvas = document.getElementById("three-canvas");
+      const axisCanvas = document.getElementById("axis-canvas");
+      const axisCtx = axisCanvas.getContext("2d");
       const labelsLayer = document.getElementById("labels-layer");
 
-      // Renderer
       const renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true });
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       renderer.sortObjects = true;
 
-      // Scene
       const scene = new THREE.Scene();
 
-      // Lights
-      const ambient = new THREE.AmbientLight(0xffffff, 0.72);
-      scene.add(ambient);
-      const dirLight1 = new THREE.DirectionalLight(0xffffff, 0.65);
-      dirLight1.position.set(-5, 8, 6);
-      scene.add(dirLight1);
-      const dirLight2 = new THREE.DirectionalLight(0xe0f2fe, 0.35);
-      dirLight2.position.set(6, -3, -5);
-      scene.add(dirLight2);
+      // Studio technical lighting
+      scene.add(new THREE.AmbientLight(0xffffff, 0.74));
+      const keyLight = new THREE.DirectionalLight(0xffffff, 0.62);
+      keyLight.position.set(-5, 8, 6);
+      scene.add(keyLight);
+      const fillLight = new THREE.DirectionalLight(0xdbeafe, 0.34);
+      fillLight.position.set(6, -3, -5);
+      scene.add(fillLight);
 
-      // Cameras (Perspective & Orthographic)
       let width = wrap.clientWidth || 800;
       let height = wrap.clientHeight || 600;
       const perspCam = new THREE.PerspectiveCamera(34, width / height, 0.1, 100);
-      const orthoSize = 2.0;
+      const orthoSize = 2.05;
       const orthoCam = new THREE.OrthographicCamera(
         -orthoSize * (width / height), orthoSize * (width / height),
         orthoSize, -orthoSize, 0.1, 100
       );
       let activeCam = perspCam;
-      let useOrtho = false;
 
-      // Orbit state (spherical around target)
-      // Three.js coords: X = Right, Y = Up, Z = Front
-      const target = new THREE.Vector3(0, 1.05, 0);
+      const target = new THREE.Vector3(0, 1.0, 0);
       let radius = 6.2;
-      let theta = -Math.PI * 0.25; // azimuth from +Z toward +X (-pi/4 => front-left)
-      let phi = Math.PI * 0.36;    // polar angle from +Y down
+      let theta = -Math.PI * 0.25;
+      let phi = Math.PI * 0.36;
       let targetRadius = radius;
       let targetTheta = theta;
       let targetPhi = phi;
       let targetCenter = target.clone();
-      let cameraUp = new THREE.Vector3(0, 1, 0);
-      let targetUp = new THREE.Vector3(0, 1, 0);
+      const cameraUp = new THREE.Vector3(0, 1, 0);
+      const targetUp = new THREE.Vector3(0, 1, 0);
 
-      // State
       let currentModel = "solid1";
       let xrayMode = false;
       let showGhost = true;
       let showLabels = true;
       let autoSpin = false;
 
-      // Shared materials factory
+      // Geometry helpers
       function makeMat(hex, opacity) {
         return new THREE.MeshStandardMaterial({
           color: hex,
-          roughness: 0.55,
-          metalness: 0.05,
+          roughness: 0.56,
+          metalness: 0.04,
           side: THREE.DoubleSide,
           transparent: opacity < 1.0,
           opacity: opacity,
@@ -247,7 +870,6 @@
         });
       }
 
-      // Helper: create BufferGeometry from list of 3D points (convex polygon fan)
       function polyToGeo(pts) {
         const verts = [];
         for (let i = 1; i < pts.length - 1; i++) {
@@ -269,7 +891,7 @@
         const geo = new THREE.BufferGeometry();
         geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
         const mat = dashed
-          ? new THREE.LineDashedMaterial({ color: color, dashSize: 0.09, gapSize: 0.06, transparent: true, opacity: 0.85 })
+          ? new THREE.LineDashedMaterial({ color: color, dashSize: 0.09, gapSize: 0.06, transparent: true, opacity: 0.88 })
           : new THREE.LineBasicMaterial({ color: color });
         const lines = new THREE.LineSegments(geo, mat);
         if (dashed) lines.computeLineDistances();
@@ -281,7 +903,7 @@
         const vecs = pts.map(p => new THREE.Vector3(p[0], p[1], p[2]));
         const geo = new THREE.BufferGeometry().setFromPoints(vecs);
         const mat = dashed
-          ? new THREE.LineDashedMaterial({ color: color, dashSize: 0.09, gapSize: 0.06, transparent: true, opacity: 0.75 })
+          ? new THREE.LineDashedMaterial({ color: color, dashSize: 0.09, gapSize: 0.06, transparent: true, opacity: 0.78 })
           : new THREE.LineBasicMaterial({ color: color });
         const line = new THREE.Line(geo, mat);
         if (dashed) line.computeLineDistances();
@@ -289,9 +911,29 @@
         return line;
       }
 
+      function addExtrudeXY(parent, mat, pts2D, z0, z1, holes2D) {
+        const shape = new THREE.Shape();
+        shape.moveTo(pts2D[0][0], pts2D[0][1]);
+        for (let i = 1; i < pts2D.length; i++) shape.lineTo(pts2D[i][0], pts2D[i][1]);
+        shape.closePath();
+        if (holes2D) {
+          for (const h of holes2D) {
+            const path = new THREE.Path();
+            path.moveTo(h[0][0], h[0][1]);
+            for (let i = 1; i < h.length; i++) path.lineTo(h[i][0], h[i][1]);
+            path.closePath();
+            shape.holes.push(path);
+          }
+        }
+        const geo = new THREE.ExtrudeGeometry(shape, { depth: z1 - z0, bevelEnabled: false });
+        geo.translate(0, 0, z0);
+        const m = new THREE.Mesh(geo, mat);
+        parent.add(m);
+        return m;
+      }
+
       // =======================================================================
-      // BUILD SOLID 1: Notched Cylinder
-      // Engineering (x, y_back, z_up) -> Three.js (X=x, Y=z_up, Z=-y_back)
+      // 1. 直立圆柱开缺口
       // =======================================================================
       function buildSolid1() {
         const root = new THREE.Group();
@@ -305,14 +947,12 @@
         const thB = Math.acos(xB / R);
         const thA = Math.acos(xA / R);
 
-        const bodyMat = makeMat(0xe2e8f0, 1.0);
-        const slantMat = makeMat(0x7dd3fc, 1.0);
-        const horizMat = makeMat(0xfde047, 1.0);
-        const vertMat = makeMat(0xfca5a5, 1.0);
+        const bodyMat = makeMat(0xe5eae6, 1.0);
+        const slantMat = makeMat(0x7cb8e8, 1.0);
+        const horizMat = makeMat(0xf2d16b, 1.0);
+        const vertMat = makeMat(0xe89c94, 1.0);
         solidMeshes.push(bodyMat, slantMat, horizMat, vertMat);
 
-        // Lateral wall segments: angle t in [0, 2pi], X = R cos t, Z = -R sin t
-        // Note: Front is +Z (t in (pi, 2pi)), Back is -Z (t in (0, pi))
         const segs = [
           [0, thB, 28, () => H],
           [thB, thA, 32, () => z2],
@@ -337,70 +977,51 @@
         wallGeo.computeVertexNormals();
         root.add(new THREE.Mesh(wallGeo, bodyMat));
 
-        // Bottom disk (Y = 0)
         const botPts = [];
-        const nBot = 72;
-        for (let i = 0; i < nBot; i++) {
-          const t = (i / nBot) * 2 * Math.PI;
+        for (let i = 0; i < 72; i++) {
+          const t = (i / 72) * 2 * Math.PI;
           botPts.push([R * Math.cos(t), 0, -R * Math.sin(t)]);
         }
         root.add(new THREE.Mesh(polyToGeo(botPts), bodyMat));
-        addPolyline(root, [...botPts, botPts[0]], 0x0f172a, false);
+        addPolyline(root, [...botPts, botPts[0]], 0x162436, false);
 
-        // Slanted cut face (x in [-R, xA])
         const slantPts = [];
-        const nS = 56;
-        for (let i = 0; i <= nS; i++) {
-          const t = thA + (2 * Math.PI - 2 * thA) * (i / nS);
+        for (let i = 0; i <= 56; i++) {
+          const t = thA + (2 * Math.PI - 2 * thA) * (i / 56);
           const x = R * Math.cos(t), z = -R * Math.sin(t);
-          const y = z1 + (z2 - z1) * (x + R) / (xA + R);
-          slantPts.push([x, y, z]);
+          slantPts.push([x, z1 + (z2 - z1) * (x + R) / (xA + R), z]);
         }
         root.add(new THREE.Mesh(polyToGeo(slantPts), slantMat));
-        addPolyline(root, slantPts, 0x0f172a, false);
+        addPolyline(root, slantPts, 0x162436, false);
 
-        // Horizontal cut face (x in [xA, xB], Y = z2)
-        const horizPts = [];
-        const nH = 28;
-        for (let i = 0; i <= nH; i++) {
-          const t = thB + (thA - thB) * (i / nH);
-          horizPts.push([R * Math.cos(t), z2, -R * Math.sin(t)]);
+        const horizPts = [], hArcBack = [], hArcFront = [];
+        for (let i = 0; i <= 28; i++) {
+          const tb = thB + (thA - thB) * (i / 28);
+          const pb = [R * Math.cos(tb), z2, -R * Math.sin(tb)];
+          horizPts.push(pb); hArcBack.push(pb);
         }
-        for (let i = 0; i <= nH; i++) {
-          const t = (2 * Math.PI - thA) + (thA - thB) * (i / nH);
-          horizPts.push([R * Math.cos(t), z2, -R * Math.sin(t)]);
+        for (let i = 0; i <= 28; i++) {
+          const tf = (2 * Math.PI - thA) + (thA - thB) * (i / 28);
+          const pf = [R * Math.cos(tf), z2, -R * Math.sin(tf)];
+          horizPts.push(pf); hArcFront.push(pf);
         }
         root.add(new THREE.Mesh(polyToGeo(horizPts), horizMat));
-        // Edges of horizontal face
-        const hArcBack = [], hArcFront = [];
-        for (let i = 0; i <= nH; i++) {
-          const tb = thB + (thA - thB) * (i / nH);
-          hArcBack.push([R * Math.cos(tb), z2, -R * Math.sin(tb)]);
-          const tf = (2 * Math.PI - thA) + (thA - thB) * (i / nH);
-          hArcFront.push([R * Math.cos(tf), z2, -R * Math.sin(tf)]);
-        }
-        addPolyline(root, hArcBack, 0x0f172a, false);
-        addPolyline(root, hArcFront, 0x0f172a, false);
-        addLineSegments(root, [[[xA, z2, -yA], [xA, z2, yA]]], 0x0f172a, false);
+        addPolyline(root, hArcBack, 0x162436, false);
+        addPolyline(root, hArcFront, 0x162436, false);
+        addLineSegments(root, [[[xA, z2, -yA], [xA, z2, yA]]], 0x162436, false);
 
-        // Vertical cut face (X = xB, Z in [-yB, yB], Y in [z2, H])
-        const vertPts = [
-          [xB, z2, yB], [xB, z2, -yB], [xB, H, -yB], [xB, H, yB]
-        ];
+        const vertPts = [[xB, z2, yB], [xB, z2, -yB], [xB, H, -yB], [xB, H, yB]];
         root.add(new THREE.Mesh(polyToGeo(vertPts), vertMat));
-        addPolyline(root, [...vertPts, vertPts[0]], 0x0f172a, false);
+        addPolyline(root, [...vertPts, vertPts[0]], 0x162436, false);
 
-        // Top circular segment (x in [xB, R], Y = H)
         const topPts = [];
-        const nT = 36;
-        for (let i = 0; i <= nT; i++) {
-          const t = -thB + (2 * thB) * (i / nT);
+        for (let i = 0; i <= 36; i++) {
+          const t = -thB + (2 * thB) * (i / 36);
           topPts.push([R * Math.cos(t), H, -R * Math.sin(t)]);
         }
         root.add(new THREE.Mesh(polyToGeo(topPts), bodyMat));
-        addPolyline(root, topPts, 0x0f172a, false);
+        addPolyline(root, topPts, 0x162436, false);
 
-        // Ghost cut-away upper cylinder ring
         const ghostTopArc = [];
         for (let i = 0; i <= 50; i++) {
           const t = thB + (2 * Math.PI - 2 * thB) * (i / 50);
@@ -414,7 +1035,6 @@
         ], 0x64748b, true);
         root.add(ghostGroup);
 
-        // Key vertices (3D coords in Three.js space)
         const labels = [
           { text: "1", pos: new THREE.Vector3(-R, z1, 0) },
           { text: "2", pos: new THREE.Vector3(xA, z2, yA) },
@@ -422,10 +1042,8 @@
           { text: "4", pos: new THREE.Vector3(xB, H, yB) },
           { text: "5", pos: new THREE.Vector3(xB, H, -yB) },
         ];
-
-        // Vertex red dots
-        const dotGeo = new THREE.SphereGeometry(0.036, 14, 14);
-        const dotMat = new THREE.MeshBasicMaterial({ color: 0xdc2626 });
+        const dotGeo = new THREE.SphereGeometry(0.035, 14, 14);
+        const dotMat = new THREE.MeshBasicMaterial({ color: 0xc8372d });
         const dotsGroup = new THREE.Group();
         for (const l of labels) {
           const m = new THREE.Mesh(dotGeo, dotMat);
@@ -438,18 +1056,21 @@
         return {
           root, solidMeshes, ghostGroup, dotsGroup, hiddenLinesGroup, labels,
           centerY: 1.0,
+          shortNum: "三-1",
+          title: "直立圆柱开缺口",
+          subtitle: "补全俯视图与左视图",
+          code: "三-1 / 圆柱截交线",
           legend: [
-            { color: "#7dd3fc", text: "斜切面（正垂面）→ 左视图呈光滑椭圆弧" },
-            { color: "#fde047", text: "水平切面 → 贯穿完整直径" },
-            { color: "#fca5a5", text: "竖直切面（侧平面）→ 左视图呈窄矩形" },
+            { color: "#7cb8e8", text: "正垂斜切面：左视图呈光滑椭圆弧" },
+            { color: "#f2d16b", text: "水平切面：贯穿圆柱完整直径" },
+            { color: "#e89c94", text: "侧平面竖切：左视图呈居中窄矩形" }
           ],
-          tip: "切换到「正交(三视图)」并点「左视图」，可以清楚看到：蓝色斜切面的椭圆弧端点 2、3 位于外轮廓内侧（没有碰到最外边），底部点 1 是光滑弧底而非尖角。"
+          tip: "切到「正交投影 + 左视图」可见：椭圆弧两端点 2、3 收在圆柱最宽轮廓线内侧，底部点 1 为光滑圆弧底而非尖角，全图无虚线。"
         };
       }
 
       // =======================================================================
-      // BUILD SOLID 2: Notched Regular Square Pyramid
-      // Engineering (x, y_back, z_up) -> Three.js (X=x, Y=z_up, Z=-y_back)
+      // 2. 正四棱锥开缺口
       // =======================================================================
       function buildSolid2() {
         const root = new THREE.Group();
@@ -466,72 +1087,37 @@
         const y7 = a * (1 - zQ / H2);
         const y4 = y7 - x4;
 
-        // Three.js coordinates: Front = +Z, Back = -Z, Right = +X, Up = +Y
-        const S = [0, H2, 0];
-        const L = [-a, 0, 0];
-        const R = [a, 0, 0];
-        const F = [0, 0, a];
-        const B = [0, 0, -a];
+        const S = [0, H2, 0], L = [-a, 0, 0], R = [a, 0, 0], F = [0, 0, a], B = [0, 0, -a];
+        const P1 = [x1, z1p, 0], P2 = [0, z2p, y2], P3 = [0, z2p, -y2];
+        const P4 = [x4, zQ, y4], P5 = [x4, zQ, -y4], P6 = [x6, zQ, 0];
+        const P7 = [0, zQ, y7], P8 = [0, zQ, -y7];
 
-        const P1 = [x1, z1p, 0];
-        const P2 = [0, z2p, y2];    // Front
-        const P3 = [0, z2p, -y2];   // Back
-        const P4 = [x4, zQ, y4];    // Front-Right
-        const P5 = [x4, zQ, -y4];   // Back-Right
-        const P6 = [x6, zQ, 0];     // Left
-        const P7 = [0, zQ, y7];     // Front
-        const P8 = [0, zQ, -y7];    // Back
-
-        const bodyMat = makeMat(0xe2e8f0, 1.0);
-        const slantMat = makeMat(0x7dd3fc, 1.0);
-        const horizMat = makeMat(0xfde047, 1.0);
+        const bodyMat = makeMat(0xe5eae6, 1.0);
+        const slantMat = makeMat(0x7cb8e8, 1.0);
+        const horizMat = makeMat(0xf2d16b, 1.0);
         solidMeshes.push(bodyMat, slantMat, horizMat);
 
-        // Body faces (convex triangulation)
         const bodyPolys = [
-          [L, B, R, F],           // Base
-          [S, P1, P2],            // Upper SLF
-          [S, P3, P1],            // Upper SLB
-          [L, F, P7, P6],         // Lower SLF
-          [L, P6, P8, B],         // Lower SLB
-          [S, P2, P4],            // SRF part 1
-          [S, P4, R],             // SRF part 2
-          [R, P4, P7, F],         // SRF part 3
-          [S, R, P5],             // SRB part 1
-          [S, P5, P3],            // SRB part 2
-          [R, B, P8, P5],         // SRB part 3
+          [L, B, R, F], [S, P1, P2], [S, P3, P1],
+          [L, F, P7, P6], [L, P6, P8, B],
+          [S, P2, P4], [S, P4, R], [R, P4, P7, F],
+          [S, R, P5], [S, P5, P3], [R, B, P8, P5]
         ];
-        for (const poly of bodyPolys) {
-          root.add(new THREE.Mesh(polyToGeo(poly), bodyMat));
-        }
-
-        // Slanted cut face P (pentagon)
+        for (const poly of bodyPolys) root.add(new THREE.Mesh(polyToGeo(poly), bodyMat));
         root.add(new THREE.Mesh(polyToGeo([P1, P2, P4, P5, P3]), slantMat));
-        // Horizontal cut face Q (pentagon)
         root.add(new THREE.Mesh(polyToGeo([P6, P7, P4, P5, P8]), horizMat));
 
-        // All true solid edges
-        const edges = [
+        addLineSegments(root, [
           [L, F], [F, R], [R, B], [B, L],
-          [S, P1], [L, P6],
-          [S, P2], [F, P7],
-          [S, P3], [B, P8],
-          [S, R],
+          [S, P1], [L, P6], [S, P2], [F, P7], [S, P3], [B, P8], [S, R],
           [P1, P2], [P1, P3], [P2, P4], [P3, P5], [P4, P5],
           [P6, P7], [P6, P8], [P7, P4], [P8, P5]
-        ];
-        addLineSegments(root, edges, 0x0f172a, false);
+        ], 0x162436, false);
 
-        // Highlight key hidden edges in X-ray mode (4-5 and back ridge SR)
-        addLineSegments(hiddenLinesGroup, [[P4, P5], [S, R]], 0xdc2626, true);
-        hiddenLinesGroup.visible = false;
-        root.add(hiddenLinesGroup);
-
-        // Ghost cut-away original edges
-        addLineSegments(ghostGroup, [
-          [P6, P1], [P7, P2], [P8, P3]
-        ], 0x64748b, true);
+        addLineSegments(hiddenLinesGroup, [[P4, P5], [S, R]], 0xc8372d, true);
+        addLineSegments(ghostGroup, [[P6, P1], [P7, P2], [P8, P3]], 0x64748b, true);
         root.add(ghostGroup);
+        root.add(hiddenLinesGroup);
 
         const labels = [
           { text: "1", pos: new THREE.Vector3(...P1) },
@@ -541,11 +1127,10 @@
           { text: "5", pos: new THREE.Vector3(...P5) },
           { text: "6", pos: new THREE.Vector3(...P6) },
           { text: "7", pos: new THREE.Vector3(...P7) },
-          { text: "8", pos: new THREE.Vector3(...P8) },
+          { text: "8", pos: new THREE.Vector3(...P8) }
         ];
-
-        const dotGeo = new THREE.SphereGeometry(0.038, 14, 14);
-        const dotMat = new THREE.MeshBasicMaterial({ color: 0xdc2626 });
+        const dotGeo = new THREE.SphereGeometry(0.036, 14, 14);
+        const dotMat = new THREE.MeshBasicMaterial({ color: 0xc8372d });
         const dotsGroup = new THREE.Group();
         for (const l of labels) {
           const m = new THREE.Mesh(dotGeo, dotMat);
@@ -557,48 +1142,21 @@
         return {
           root, solidMeshes, ghostGroup, dotsGroup, hiddenLinesGroup, labels,
           centerY: 1.05,
+          shortNum: "三-2",
+          title: "正四棱锥开缺口",
+          subtitle: "补全俯视图与左视图",
+          code: "三-2 / 棱锥截交线",
           legend: [
-            { color: "#7dd3fc", text: "斜切面（正垂面 1-2-4-5-3）" },
-            { color: "#fde047", text: "水平切面（6-7-4-5-8）" },
-            { color: "#94a3b8", text: "虚线：被切去的原侧棱" },
+            { color: "#7cb8e8", text: "正垂斜切面（五边形 1-2-4-5-3）" },
+            { color: "#f2d16b", text: "水平切面（五边形 6-7-4-5-8）" },
+            { color: "#8493a3", text: "虚线：被切去的原侧棱轮廓" }
           ],
-          tip: "打开「半透明透视」并切换「正交 + 俯视图」，就能直接看到交线 4—5 藏在上方棱锥下面（故为虚线）；再切到「左视图」，可以看到背后右侧棱 SR 在 1 以下被遮挡（中心线呈虚线）。"
+          tip: "打开「半透明透视」并切换正交俯视图，可看到交线 4–5 藏在上方实体之下（画虚线）；切到左视图可见后侧棱 SR 在 1 以下被遮挡（中心线画虚线）。"
         };
       }
 
-      // Helper: extrude a 2D polygon along an axis or add a box/prism quickly
-      function addBox(parent, mat, x0, x1, y0, y1, z0, z1) {
-        const geo = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0);
-        const m = new THREE.Mesh(geo, mat);
-        m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
-        parent.add(m);
-        return m;
-      }
-
-      // Helper: extrude a 2D shape in XY along Z from z0 to z1
-      function addExtrudeXY(parent, mat, pts2D, z0, z1, holes2D) {
-        const shape = new THREE.Shape();
-        shape.moveTo(pts2D[0][0], pts2D[0][1]);
-        for (let i = 1; i < pts2D.length; i++) shape.lineTo(pts2D[i][0], pts2D[i][1]);
-        shape.closePath();
-        if (holes2D) {
-          for (const h of holes2D) {
-            const path = new THREE.Path();
-            path.moveTo(h[0][0], h[0][1]);
-            for (let i = 1; i < h.length; i++) path.lineTo(h[i][0], h[i][1]);
-            path.closePath();
-            shape.holes.push(path);
-          }
-        }
-        const geo = new THREE.ExtrudeGeometry(shape, { depth: z1 - z0, bevelEnabled: false });
-        geo.translate(0, 0, z0);
-        const m = new THREE.Mesh(geo, mat);
-        parent.add(m);
-        return m;
-      }
-
       // =======================================================================
-      // BUILD SOLID 3: 七、正等轴测图形体
+      // 3. 七、正等轴测形体
       // =======================================================================
       function buildSolid3() {
         const root = new THREE.Group();
@@ -607,130 +1165,101 @@
         const hiddenLinesGroup = new THREE.Group();
         const dotsGroup = new THREE.Group();
 
-        const sc = 0.42; // scale to fit viewport nicely
+        const sc = 0.42;
         const L = 6.0 * sc, W = 4.0 * sc;
         const hb = 0.55 * sc, Hb = 1.45 * sc, hs = 0.55 * sc;
         const x1 = 1.55 * sc, x2 = 4.35 * sc, xs = 1.35 * sc, xn = 0.80 * sc;
         const ynO = 1.05 * sc, ynI = 0.58 * sc;
         const xr1 = 1.75 * sc, xr3 = 4.45 * sc, xr2 = 5.15 * sc;
         const wr = 0.90 * sc, Ht = 3.05 * sc;
-        const ox = -L / 2; // center along X
+        const ox = -L / 2;
         const zn = hb + (Hb - hb) * (xn / xs);
 
-        const bodyMat = makeMat(0xe2e8f0, 1.0);
-        const bevelMat = makeMat(0x7dd3fc, 1.0);
-        const ribMat = makeMat(0xfde047, 1.0);
-        const slotMat = makeMat(0xfca5a5, 1.0);
-        solidMeshes.push(bodyMat, bevelMat, ribMat, slotMat);
+        const bodyMat = makeMat(0xe5eae6, 1.0);
+        const bevelMat = makeMat(0x7cb8e8, 1.0);
+        const ribMat = makeMat(0xf2d16b, 1.0);
+        solidMeshes.push(bodyMat, bevelMat, ribMat);
 
-        // 1. Main body from x = xs to L (with bottom slot x1..x2)
-        // Profile in XY (X = x + ox, Y = z), extruded along Z from -W/2 to +W/2
-        const mainProf = [
+        addExtrudeXY(root, bodyMat, [
           [xs + ox, 0], [x1 + ox, 0], [x1 + ox, hs], [x2 + ox, hs], [x2 + ox, 0],
           [L + ox, 0], [L + ox, Hb], [xs + ox, Hb]
-        ];
-        addExtrudeXY(root, bodyMat, mainProf, -W / 2, W / 2);
+        ], -W / 2, W / 2);
 
-        // 2. Left beveled zone x in [0, xs] split around the trapezoidal notch!
-        // Build via exact convex prisms:
-        // (a) Inner solid behind notch: x in [xn, xs], z in [0, bevel(x)], Z in [-W/2, W/2]
         addExtrudeXY(root, bodyMat, [[xn + ox, 0], [xs + ox, 0], [xs + ox, Hb], [xn + ox, zn]], -W / 2, W / 2);
 
-        // (b) Front & Back cheeks around notch: x in [0, xn], Z from yn(x) to W/2 (and symmetric -Z)
         function addCheek(signZ) {
-          const A0 = [0 + ox, 0, signZ * W / 2];
-          const B0 = [xn + ox, 0, signZ * W / 2];
-          const C0 = [xn + ox, 0, signZ * ynI];
-          const D0 = [0 + ox, 0, signZ * ynO];
-          const A1 = [0 + ox, hb, signZ * W / 2];
-          const B1 = [xn + ox, zn, signZ * W / 2];
-          const C1 = [xn + ox, zn, signZ * ynI];
-          const D1 = [0 + ox, hb, signZ * ynO];
-          const faces = [
-            [A0, B0, C0, D0], [A1, D1, C1, B1],
-            [A0, A1, B1, B0], [D0, C0, C1, D1], [A0, D0, D1, A1], [B0, B1, C1, C0]
-          ];
-          for (const f of faces) root.add(new THREE.Mesh(polyToGeo(f), bodyMat));
-          // Color-highlight bevel top
+          const A0 = [ox, 0, signZ * W / 2], B0 = [xn + ox, 0, signZ * W / 2];
+          const C0 = [xn + ox, 0, signZ * ynI], D0 = [ox, 0, signZ * ynO];
+          const A1 = [ox, hb, signZ * W / 2], B1 = [xn + ox, zn, signZ * W / 2];
+          const C1 = [xn + ox, zn, signZ * ynI], D1 = [ox, hb, signZ * ynO];
+          for (const f of [[A0, B0, C0, D0], [A0, A1, B1, B0], [D0, C0, C1, D1], [A0, D0, D1, A1], [B0, B1, C1, C0]]) {
+            root.add(new THREE.Mesh(polyToGeo(f), bodyMat));
+          }
           root.add(new THREE.Mesh(polyToGeo([A1, D1, C1, B1]), bevelMat));
         }
         addCheek(1);
         addCheek(-1);
-        // Color-highlight rear part of bevel (x in [xn, xs])
         root.add(new THREE.Mesh(polyToGeo([
           [xn + ox, zn + 0.002, -W / 2], [xs + ox, Hb + 0.002, -W / 2],
           [xs + ox, Hb + 0.002, W / 2], [xn + ox, zn + 0.002, W / 2]
         ]), bevelMat));
 
-        // 3. Top centered rib (x in [xr1, xr2], Z in [-wr, +wr])
-        const ribProf = [[xr1 + ox, Hb], [xr2 + ox, Hb], [xr2 + ox, Ht], [xr3 + ox, Ht]];
-        addExtrudeXY(root, ribMat, ribProf, -wr, wr);
+        addExtrudeXY(root, ribMat, [[xr1 + ox, Hb], [xr2 + ox, Hb], [xr2 + ox, Ht], [xr3 + ox, Ht]], -wr, wr);
 
-        // Crisp edges
         const edges = [];
         for (const sz of [-1, 1]) {
           const z = sz * W / 2;
           edges.push(
-            [[0 + ox, 0, z], [x1 + ox, 0, z]], [[x1 + ox, 0, z], [x1 + ox, hs, z]],
+            [[ox, 0, z], [x1 + ox, 0, z]], [[x1 + ox, 0, z], [x1 + ox, hs, z]],
             [[x1 + ox, hs, z], [x2 + ox, hs, z]], [[x2 + ox, hs, z], [x2 + ox, 0, z]],
             [[x2 + ox, 0, z], [L + ox, 0, z]], [[L + ox, 0, z], [L + ox, Hb, z]],
-            [[L + ox, Hb, z], [xs + ox, Hb, z]], [[xs + ox, Hb, z], [0 + ox, hb, z]],
-            [[0 + ox, hb, z], [0 + ox, 0, z]],
-            // Notch cheeks
-            [[0 + ox, 0, z], [0 + ox, 0, sz * ynO]], [[0 + ox, hb, z], [0 + ox, hb, sz * ynO]],
-            [[0 + ox, 0, sz * ynO], [0 + ox, hb, sz * ynO]],
-            [[0 + ox, 0, sz * ynO], [xn + ox, 0, sz * ynI]],
-            [[0 + ox, hb, sz * ynO], [xn + ox, zn, sz * ynI]],
+            [[L + ox, Hb, z], [xs + ox, Hb, z]], [[xs + ox, Hb, z], [ox, hb, z]], [[ox, hb, z], [ox, 0, z]],
+            [[ox, 0, z], [ox, 0, sz * ynO]], [[ox, hb, z], [ox, hb, sz * ynO]],
+            [[ox, 0, sz * ynO], [ox, hb, sz * ynO]],
+            [[ox, 0, sz * ynO], [xn + ox, 0, sz * ynI]],
+            [[ox, hb, sz * ynO], [xn + ox, zn, sz * ynI]],
             [[xn + ox, 0, sz * ynI], [xn + ox, zn, sz * ynI]],
-            // Rib side
             [[xr1 + ox, Hb, sz * wr], [xr2 + ox, Hb, sz * wr]],
             [[xr2 + ox, Hb, sz * wr], [xr2 + ox, Ht, sz * wr]],
             [[xr2 + ox, Ht, sz * wr], [xr3 + ox, Ht, sz * wr]],
             [[xr3 + ox, Ht, sz * wr], [xr1 + ox, Hb, sz * wr]]
           );
         }
-        // Cross-Z edges
         edges.push(
-          [[x1 + ox, 0, -W / 2], [x1 + ox, 0, W / 2]],
-          [[x1 + ox, hs, -W / 2], [x1 + ox, hs, W / 2]],
-          [[x2 + ox, hs, -W / 2], [x2 + ox, hs, W / 2]],
-          [[x2 + ox, 0, -W / 2], [x2 + ox, 0, W / 2]],
-          [[L + ox, 0, -W / 2], [L + ox, 0, W / 2]],
-          [[L + ox, Hb, -W / 2], [L + ox, Hb, W / 2]],
+          [[x1 + ox, 0, -W / 2], [x1 + ox, 0, W / 2]], [[x1 + ox, hs, -W / 2], [x1 + ox, hs, W / 2]],
+          [[x2 + ox, hs, -W / 2], [x2 + ox, hs, W / 2]], [[x2 + ox, 0, -W / 2], [x2 + ox, 0, W / 2]],
+          [[L + ox, 0, -W / 2], [L + ox, 0, W / 2]], [[L + ox, Hb, -W / 2], [L + ox, Hb, W / 2]],
           [[xs + ox, Hb, -W / 2], [xs + ox, Hb, W / 2]],
-          [[xn + ox, 0, -ynI], [xn + ox, 0, ynI]],
-          [[xn + ox, zn, -ynI], [xn + ox, zn, ynI]],
-          [[xr1 + ox, Hb, -wr], [xr1 + ox, Hb, wr]],
-          [[xr3 + ox, Ht, -wr], [xr3 + ox, Ht, wr]],
-          [[xr2 + ox, Ht, -wr], [xr2 + ox, Ht, wr]],
-          [[xr2 + ox, Hb, -wr], [xr2 + ox, Hb, wr]]
+          [[xn + ox, 0, -ynI], [xn + ox, 0, ynI]], [[xn + ox, zn, -ynI], [xn + ox, zn, ynI]],
+          [[xr1 + ox, Hb, -wr], [xr1 + ox, Hb, wr]], [[xr3 + ox, Ht, -wr], [xr3 + ox, Ht, wr]],
+          [[xr2 + ox, Ht, -wr], [xr2 + ox, Ht, wr]], [[xr2 + ox, Hb, -wr], [xr2 + ox, Hb, wr]]
         );
-        addLineSegments(root, edges, 0x0f172a, false);
+        addLineSegments(root, edges, 0x162436, false);
         addLineSegments(hiddenLinesGroup, [
-          [[xn + ox, 0, -ynI], [xn + ox, zn, -ynI]],
-          [[xn + ox, 0, ynI], [xn + ox, zn, ynI]],
-          [[x1 + ox, hs, -W / 2], [x1 + ox, hs, W / 2]],
-          [[x2 + ox, hs, -W / 2], [x2 + ox, hs, W / 2]]
-        ], 0xdc2626, true);
+          [[xn + ox, 0, -ynI], [xn + ox, zn, -ynI]], [[xn + ox, 0, ynI], [xn + ox, zn, ynI]],
+          [[x1 + ox, hs, -W / 2], [x1 + ox, hs, W / 2]], [[x2 + ox, hs, -W / 2], [x2 + ox, hs, W / 2]]
+        ], 0xc8372d, true);
 
-        root.add(ghostGroup);
-        root.add(dotsGroup);
-        root.add(hiddenLinesGroup);
+        root.add(ghostGroup); root.add(dotsGroup); root.add(hiddenLinesGroup);
 
         return {
           root, solidMeshes, ghostGroup, dotsGroup, hiddenLinesGroup, labels: [],
           centerY: 0.68,
+          shortNum: "七",
+          title: "正等轴测图组合体",
+          subtitle: "左斜面燕尾槽 + 顶凸台",
+          code: "七 / 正等轴测图",
           legend: [
-            { color: "#7dd3fc", text: "左端斜面（开有燕尾形直槽）" },
-            { color: "#fde047", text: "顶面居中斜坡凸台（肋板）" },
-            { color: "#e2e8f0", text: "底板（底部带前后贯通矩形槽）" },
+            { color: "#7cb8e8", text: "左端斜面（居中开燕尾形直槽）" },
+            { color: "#f2d16b", text: "顶面居中斜坡凸台（带小平顶）" },
+            { color: "#e5eae6", text: "底板（底部带前后贯通矩形槽）" }
           ],
-          tip: "先画底板外形和底部通槽，再在左端斜面上切出燕尾形直槽，最后在顶面居中画出斜坡凸台。切换「正交 + 主视图/俯视图」可与原题完全重合验证。"
+          tip: "画正等轴测图时按「底板与底槽 → 左端斜面及燕尾槽 → 顶面居中凸台」顺序叠加；切到正交主/俯视图可直接核对原题。"
         };
       }
 
       // =======================================================================
-      // BUILD SOLID 4: 2. 补绘俯视图（斜面开槽体）
+      // 4. 2. 补绘俯视图（斜面开槽体）
       // =======================================================================
       function buildSolid4() {
         const root = new THREE.Group();
@@ -745,47 +1274,37 @@
         const h1 = 1.50 * sc, h2 = 0.88 * sc, y1 = 0.72 * sc;
         const yRamp = (z) => y1 + (W - y1) * (H - z) / (H - h2);
         const yf = yRamp(h1), yslot = yRamp(zs);
-        const oz = -W / 2; // Z = y_eng + oz (Back = -W/2, Front = +W/2)
+        const oz = -W / 2;
 
-        const bodyMat = makeMat(0xe2e8f0, 1.0);
-        const rampMat = makeMat(0x7dd3fc, 1.0);
-        const slotMat = makeMat(0xfde047, 1.0);
+        const bodyMat = makeMat(0xe5eae6, 1.0);
+        const rampMat = makeMat(0x7cb8e8, 1.0);
+        const slotMat = makeMat(0xf2d16b, 1.0);
         solidMeshes.push(bodyMat, rampMat, slotMat);
 
-        // Helper: extrude a YZ profile (Z_three, Y_three) along X from x0 to x1
         function addExtrudeZY(mat, ptsZY, x0, x1) {
           const shape = new THREE.Shape();
           shape.moveTo(ptsZY[0][0], ptsZY[0][1]);
           for (let i = 1; i < ptsZY.length; i++) shape.lineTo(ptsZY[i][0], ptsZY[i][1]);
           shape.closePath();
           const geo = new THREE.ExtrudeGeometry(shape, { depth: x1 - x0, bevelEnabled: false });
-          // Rotate so shape X->Z, shape Y->Y, extrude Z->X
           geo.rotateY(-Math.PI / 2);
-          // After rotateY(-pi/2): (u, v, w) -> (-w, v, u), so negate w by translating to x1!
           geo.translate(x1, 0, 0);
           root.add(new THREE.Mesh(geo, mat));
         }
 
-        // 1. Outer left & right wings: X in [-L/2, -xc] and [xc, L/2], Z from oz to yf+oz
         const sideProf = [[oz, 0], [yf + oz, 0], [yf + oz, h1], [y1 + oz, H], [oz, H]];
         addExtrudeZY(bodyMat, sideProf, -L / 2, -xc);
         addExtrudeZY(bodyMat, sideProf, xc, L / 2);
-
-        // 2. Inner left & right strips (between xc and ws/2): full depth to W+oz, full height H
         const midProf = [[oz, 0], [W + oz, 0], [W + oz, h2], [y1 + oz, H], [oz, H]];
         addExtrudeZY(bodyMat, midProf, -xc, -ws / 2);
         addExtrudeZY(bodyMat, midProf, ws / 2, xc);
-
-        // 3. Central slotted strip (X in [-ws/2, ws/2]): topped at zs until yslot, then ramp to W
         const slotProf = [[oz, 0], [W + oz, 0], [W + oz, h2], [yslot + oz, zs], [oz, zs]];
         addExtrudeZY(bodyMat, slotProf, -ws / 2, ws / 2);
 
-        // Color overlays for slanted ramp & slot floor
         root.add(new THREE.Mesh(polyToGeo([
           [-ws / 2, zs + 0.003, oz], [ws / 2, zs + 0.003, oz],
           [ws / 2, zs + 0.003, yslot + oz], [-ws / 2, zs + 0.003, yslot + oz]
         ]), slotMat));
-        // Ramp strips
         for (const [xa, xb, ya, za, yb, zb] of [
           [-L / 2, -xc, y1, H, yf, h1], [xc, L / 2, y1, H, yf, h1],
           [-xc, -ws / 2, y1, H, W, h2], [ws / 2, xc, y1, H, W, h2],
@@ -797,65 +1316,60 @@
           ]), rampMat));
         }
 
-        // Crisp edges
-        const edges = [
-          // Back face
+        addLineSegments(root, [
           [[-L / 2, 0, oz], [L / 2, 0, oz]], [[-L / 2, 0, oz], [-L / 2, H, oz]], [[L / 2, 0, oz], [L / 2, H, oz]],
           [[-L / 2, H, oz], [-ws / 2, H, oz]], [[ws / 2, H, oz], [L / 2, H, oz]],
           [[-ws / 2, H, oz], [-ws / 2, zs, oz]], [[ws / 2, H, oz], [ws / 2, zs, oz]], [[-ws / 2, zs, oz], [ws / 2, zs, oz]],
-          // Top flat edges & slot
           [[-L / 2, H, oz], [-L / 2, H, y1 + oz]], [[L / 2, H, oz], [L / 2, H, y1 + oz]],
           [[-L / 2, H, y1 + oz], [-ws / 2, H, y1 + oz]], [[ws / 2, H, y1 + oz], [L / 2, H, y1 + oz]],
           [[-ws / 2, H, oz], [-ws / 2, H, y1 + oz]], [[ws / 2, H, oz], [ws / 2, H, y1 + oz]],
           [[-ws / 2, H, y1 + oz], [-ws / 2, zs, yslot + oz]], [[ws / 2, H, y1 + oz], [ws / 2, zs, yslot + oz]],
           [[-ws / 2, zs, oz], [-ws / 2, zs, yslot + oz]], [[ws / 2, zs, oz], [ws / 2, zs, yslot + oz]],
           [[-ws / 2, zs, yslot + oz], [ws / 2, zs, yslot + oz]],
-          // Side wings & front steps
           [[-L / 2, 0, oz], [-L / 2, 0, yf + oz]], [[L / 2, 0, oz], [L / 2, 0, yf + oz]],
           [[-L / 2, 0, yf + oz], [-L / 2, h1, yf + oz]], [[L / 2, 0, yf + oz], [L / 2, h1, yf + oz]],
           [[-L / 2, H, y1 + oz], [-L / 2, h1, yf + oz]], [[L / 2, H, y1 + oz], [L / 2, h1, yf + oz]],
           [[-L / 2, 0, yf + oz], [-xc, 0, yf + oz]], [[xc, 0, yf + oz], [L / 2, 0, yf + oz]],
           [[-L / 2, h1, yf + oz], [-xc, h1, yf + oz]], [[xc, h1, yf + oz], [L / 2, h1, yf + oz]],
           [[-xc, 0, yf + oz], [-xc, h1, yf + oz]], [[xc, 0, yf + oz], [xc, h1, yf + oz]],
-          // Protruding front tongue
           [[-xc, 0, yf + oz], [-xc, 0, W + oz]], [[xc, 0, yf + oz], [xc, 0, W + oz]],
           [[-xc, h1, yf + oz], [-xc, h2, W + oz]], [[xc, h1, yf + oz], [xc, h2, W + oz]],
           [[-xc, 0, W + oz], [xc, 0, W + oz]], [[-xc, h2, W + oz], [xc, h2, W + oz]],
-          [[-xc, 0, W + oz], [-xc, h2, W + oz]], [[xc, 0, W + oz], [xc, h2, W + oz]],
-        ];
-        addLineSegments(root, edges, 0x0f172a, false);
+          [[-xc, 0, W + oz], [-xc, h2, W + oz]], [[xc, 0, W + oz], [xc, h2, W + oz]]
+        ], 0x162436, false);
 
-        // Ghost removed front corners
         addLineSegments(ghostGroup, [
           [[-L / 2, 0, yf + oz], [-L / 2, 0, W + oz]], [[-L / 2, 0, W + oz], [-xc, 0, W + oz]],
           [[-L / 2, 0, W + oz], [-L / 2, h2, W + oz]], [[-L / 2, h1, yf + oz], [-L / 2, h2, W + oz]],
           [[-L / 2, h2, W + oz], [-xc, h2, W + oz]],
           [[L / 2, 0, yf + oz], [L / 2, 0, W + oz]], [[L / 2, 0, W + oz], [xc, 0, W + oz]],
           [[L / 2, 0, W + oz], [L / 2, h2, W + oz]], [[L / 2, h1, yf + oz], [L / 2, h2, W + oz]],
-          [[L / 2, h2, W + oz], [xc, h2, W + oz]],
+          [[L / 2, h2, W + oz], [xc, h2, W + oz]]
         ], 0x64748b, true);
         addLineSegments(hiddenLinesGroup, [
           [[-ws / 2, zs, oz], [-ws / 2, zs, yslot + oz]], [[ws / 2, zs, oz], [ws / 2, zs, yslot + oz]]
-        ], 0xdc2626, true);
+        ], 0xc8372d, true);
 
-        root.add(ghostGroup);
-        root.add(dotsGroup);
-        root.add(hiddenLinesGroup);
+        root.add(ghostGroup); root.add(dotsGroup); root.add(hiddenLinesGroup);
 
         return {
           root, solidMeshes, ghostGroup, dotsGroup, hiddenLinesGroup, labels: [],
           centerY: 0.9,
+          shortNum: "2",
+          title: "前倾楔块开槽体",
+          subtitle: "补绘俯视图",
+          code: "2 / 组合体补俯视图",
           legend: [
-            { color: "#7dd3fc", text: "前倾斜面（切去前左右两角后中间凸出）" },
-            { color: "#fde047", text: "顶部居中矩形通槽底面" },
-            { color: "#94a3b8", text: "虚线：前左右被切去的两个角" },
+            { color: "#7cb8e8", text: "前倾斜面（切去前两角后中间伸出）" },
+            { color: "#f2d16b", text: "顶部居中矩形通槽底面" },
+            { color: "#8493a3", text: "虚线：前左右被切去的两个角" }
           ],
-          tip: "切换到「正交(三视图) + 俯视图」，就能直接看到所求的俯视图形状：整体呈倒凸字形（中间向前伸出），顶部矩形槽在俯视图中为全粗实线。"
+          tip: "切到「正交投影 + 俯视图」即可直接看到所求俯视图：外框呈倒凸字形，顶部矩形槽前后贯通，俯视图全为粗实线、无虚线。"
         };
       }
 
       // =======================================================================
-      // BUILD SOLID 5: 5. 补绘俯视图（后上部悬挑 + 梯形槽 + 前斜面）
+      // 5. 5. 补绘俯视图（后上部悬挑 + 梯形槽 + 前斜面）
       // =======================================================================
       function buildSolid5() {
         const root = new THREE.Group();
@@ -873,21 +1387,21 @@
         const xhd = xNotch(hd), xhs = xNotch(hs);
         const oz = -W / 2;
 
-        const bodyMat = makeMat(0xe2e8f0, 1.0);
-        const notchMat = makeMat(0x7dd3fc, 1.0);
-        const bevelMat = makeMat(0xfde047, 1.0);
+        const bodyMat = makeMat(0xe5eae6, 1.0);
+        const notchMat = makeMat(0x7cb8e8, 1.0);
+        const bevelMat = makeMat(0xf2d16b, 1.0);
         solidMeshes.push(bodyMat, notchMat, bevelMat);
 
-        // Slice 1: Back OVERHANGING LIP Z in [oz, yb+oz], ONLY height Y in [hd, H], split on left & right by notch!
+        // Overhanging upper-back lip (Z in [oz, yb+oz], Y in [hd, H])
         addExtrudeXY(root, bodyMat, [[-L / 2, hd], [-xhd, hd], [-xtn, H], [-L / 2, H]], oz, yb + oz);
         addExtrudeXY(root, bodyMat, [[xhd, hd], [L / 2, hd], [L / 2, H], [xtn, H]], oz, yb + oz);
 
-        // Slice 2: Middle full-height block Z in [yb+oz, yf+oz], Y in [0, H], notched down to hn
+        // Middle full-height block (Z in [yb+oz, yf+oz])
         addExtrudeXY(root, bodyMat, [
           [-L / 2, 0], [L / 2, 0], [L / 2, H], [xtn, H], [xbn, hn], [-xbn, hn], [-xtn, H], [-L / 2, H]
         ], yb + oz, yf + oz);
 
-        // Slice 3: Front bevel Z in [yf+oz, W+oz]:
+        // Front beveled zone (Z in [yf+oz, W+oz])
         addExtrudeXY(root, bodyMat, [
           [-L / 2, 0], [L / 2, 0], [L / 2, hs], [xhs, hs], [xbn, hn], [-xbn, hn], [-xhs, hs], [-L / 2, hs]
         ], yf + oz, W + oz);
@@ -904,54 +1418,44 @@
         addFrontWedge(-1);
         addFrontWedge(1);
 
-        // Highlight notch sloped walls
         for (const sx of [-1, 1]) {
-          // Overhanging lip notch wall (Y in [hd, H], Z in [oz, yb+oz])
           root.add(new THREE.Mesh(polyToGeo([
             [sx * xhd, hd + 0.002, oz], [sx * xtn, H + 0.002, oz],
             [sx * xtn, H + 0.002, yb + oz], [sx * xhd, hd + 0.002, yb + oz]
           ]), notchMat));
-          // Middle block notch wall (Y in [hn, H], Z in [yb+oz, yf+oz])
           root.add(new THREE.Mesh(polyToGeo([
             [sx * xbn, hn + 0.002, yb + oz], [sx * xtn, H + 0.002, yb + oz],
             [sx * xtn, H + 0.002, yf + oz], [sx * xbn, hn + 0.002, yf + oz]
           ]), notchMat));
-          // Front lower notch wall (Y in [hn, hs], Z in [yf+oz, W+oz])
           root.add(new THREE.Mesh(polyToGeo([
             [sx * xbn, hn + 0.002, yf + oz], [sx * xhs, hs + 0.002, yf + oz],
             [sx * xhs, hs + 0.002, W + oz], [sx * xbn, hn + 0.002, W + oz]
           ]), notchMat));
         }
 
-        // Crisp edges matching the overhanging-lip geometry
         const edges = [
-          // Bottom edges (starts at yb+oz!)
           [[-L / 2, 0, yb + oz], [L / 2, 0, yb + oz]],
           [[-L / 2, 0, W + oz], [L / 2, 0, W + oz]],
           [[-L / 2, 0, yb + oz], [-L / 2, 0, W + oz]],
           [[L / 2, 0, yb + oz], [L / 2, 0, W + oz]],
-          // Notch floor (starts at yb+oz!)
           [[-xbn, hn, yb + oz], [xbn, hn, yb + oz]],
           [[-xbn, hn, W + oz], [xbn, hn, W + oz]],
           [[-xbn, hn, yb + oz], [-xbn, hn, W + oz]],
-          [[xbn, hn, yb + oz], [xbn, hn, W + oz]],
+          [[xbn, hn, yb + oz], [xbn, hn, W + oz]]
         ];
         for (const sx of [-1, 1]) {
           edges.push(
-            // Outer side profile (matches exam Left View 100%!)
             [[sx * L / 2, 0, yb + oz], [sx * L / 2, hd, yb + oz]],
             [[sx * L / 2, hd, yb + oz], [sx * L / 2, hd, oz]],
             [[sx * L / 2, hd, oz], [sx * L / 2, H, oz]],
             [[sx * L / 2, H, oz], [sx * L / 2, H, yf + oz]],
             [[sx * L / 2, H, yf + oz], [sx * L / 2, hs, W + oz]],
             [[sx * L / 2, hs, W + oz], [sx * L / 2, 0, W + oz]],
-            // Overhanging lip cross-X edges
             [[sx * L / 2, hd, oz], [sx * xhd, hd, oz]],
             [[sx * L / 2, hd, yb + oz], [sx * xhd, hd, yb + oz]],
             [[sx * L / 2, H, oz], [sx * xtn, H, oz]],
             [[sx * L / 2, H, yf + oz], [sx * xtn, H, yf + oz]],
             [[sx * L / 2, hs, W + oz], [sx * xhs, hs, W + oz]],
-            // Notch wall boundaries (overhanging lip + middle + front bevel diagonal!)
             [[sx * xhd, hd, oz], [sx * xtn, H, oz]],
             [[sx * xhd, hd, oz], [sx * xhd, hd, yb + oz]],
             [[sx * xhd, hd, yb + oz], [sx * xbn, hn, yb + oz]],
@@ -960,30 +1464,32 @@
             [[sx * xhs, hs, W + oz], [sx * xbn, hn, W + oz]]
           );
         }
-        addLineSegments(root, edges, 0x0f172a, false);
+        addLineSegments(root, edges, 0x162436, false);
         addLineSegments(hiddenLinesGroup, [
           [[-L / 2, hd, yb + oz], [-xhd, hd, yb + oz]], [[xhd, hd, yb + oz], [L / 2, hd, yb + oz]],
           [[-xbn, hn, yb + oz], [-xbn, hn, W + oz]], [[xbn, hn, yb + oz], [xbn, hn, W + oz]]
-        ], 0xdc2626, true);
+        ], 0xc8372d, true);
 
-        root.add(ghostGroup);
-        root.add(dotsGroup);
-        root.add(hiddenLinesGroup);
+        root.add(ghostGroup); root.add(dotsGroup); root.add(hiddenLinesGroup);
 
         return {
           root, solidMeshes, ghostGroup, dotsGroup, hiddenLinesGroup, labels: [],
           centerY: 0.85,
+          shortNum: "5",
+          title: "后悬挑梯形槽体",
+          subtitle: "补绘俯视图",
+          code: "5 / 悬挑与斜面相交",
           legend: [
-            { color: "#7dd3fc", text: "中央梯形槽斜面（后上部开口贯通）" },
-            { color: "#fde047", text: "前上方斜面（与梯形槽相交呈两条斜线）" },
-            { color: "#e2e8f0", text: "后上部悬挑翼板与下部主体" },
+            { color: "#7cb8e8", text: "中央梯形槽斜面（后侧开口贯通）" },
+            { color: "#f2d16b", text: "前上方斜面（与槽壁交呈两条斜线）" },
+            { color: "#e5eae6", text: "后上部悬挑翼板与下部主体" }
           ],
-          tip: "先切「正交(三视图) + 左视图」核对后上部悬挑外形；再切「俯视图」并打开「半透明透视」：后侧中央梯形槽开口贯通，两侧悬挑下方为虚线，前斜面有两条对称斜交线。"
+          tip: "先切「正交投影 + 左视图」核对后上部悬挑；再切「俯视图 + 半透明透视」，可见后侧中央完全开口、悬挑下方两侧为虚线、前斜面有两条对称斜实线。"
         };
       }
 
       // =======================================================================
-      // BUILD SOLID 6: 3. 补绘左视图（三段交错斜坡顶板 + 半圆吊耳）
+      // 6. 3. 补绘左视图（三段交错斜坡顶板 + 半圆吊耳）
       // =======================================================================
       function buildSolid6() {
         const root = new THREE.Group();
@@ -996,45 +1502,32 @@
         const L = 3.6 * sc, W = 1.8 * sc;
         const Rl = 0.88 * sc, rh = 0.44 * sc;
         const zc = 0.88 * sc, z0 = 1.72 * sc, z1 = 2.15 * sc, z2 = 2.55 * sc;
-        const ws = W / 4;
-        const oz = -W / 2;
+        const ws = W / 4, oz = -W / 2;
 
-        const bodyMat = makeMat(0xe2e8f0, 1.0);
-        const upMat = makeMat(0x7dd3fc, 1.0);    // Front & Back strips (slope UP left->right)
-        const downMat = makeMat(0xfde047, 1.0);  // Middle strip (slope DOWN left->right)
+        const bodyMat = makeMat(0xe5eae6, 1.0);
+        const upMat = makeMat(0x7cb8e8, 1.0);
+        const downMat = makeMat(0xf2d16b, 1.0);
         solidMeshes.push(bodyMat, upMat, downMat);
 
-        // 1. Back strip (Z in [oz, oz+ws]): slopes UP left->right (z1 -> z2)
         addExtrudeXY(root, upMat, [[-L / 2, z0], [L / 2, z0], [L / 2, z2], [-L / 2, z1]], oz, oz + ws);
-        // 2. Middle strip (Z in [oz+ws, oz+3*ws]): slopes DOWN left->right (z2 -> z1)
         addExtrudeXY(root, downMat, [[-L / 2, z0], [L / 2, z0], [L / 2, z1], [-L / 2, z2]], oz + ws, oz + 3 * ws);
-        // 3. Front strip (Z in [oz+3*ws, oz+W]): slopes UP left->right (z1 -> z2)
         addExtrudeXY(root, upMat, [[-L / 2, z0], [L / 2, z0], [L / 2, z2], [-L / 2, z1]], oz + 3 * ws, oz + W);
 
-        // 4. Semicircular hanging lug with circular through-hole (Z in [oz+ws, oz+3*ws])
         const lugPts = [[-Rl, z0], [-Rl, zc]];
-        const nArc = 36;
-        for (let i = 0; i <= nArc; i++) {
-          const t = Math.PI + Math.PI * (i / nArc);
+        for (let i = 0; i <= 36; i++) {
+          const t = Math.PI + Math.PI * (i / 36);
           lugPts.push([Rl * Math.cos(t), zc + Rl * Math.sin(t)]);
         }
         lugPts.push([Rl, z0]);
         const holePts = [];
-        for (let i = 0; i < nArc; i++) {
-          const t = (i / nArc) * 2 * Math.PI;
+        for (let i = 0; i < 36; i++) {
+          const t = (i / 36) * 2 * Math.PI;
           holePts.push([rh * Math.cos(t), zc + rh * Math.sin(t)]);
         }
         addExtrudeXY(root, bodyMat, lugPts, oz + ws, oz + 3 * ws, [holePts]);
 
-        // Crisp edges
         const edges = [];
-        // Top plate 3 strips
-        const strips = [
-          [oz, oz + ws, z1, z2],
-          [oz + ws, oz + 3 * ws, z2, z1],
-          [oz + 3 * ws, oz + W, z1, z2]
-        ];
-        for (const [za, zb, hl, hr] of strips) {
+        for (const [za, zb, hl, hr] of [[oz, oz + ws, z1, z2], [oz + ws, oz + 3 * ws, z2, z1], [oz + 3 * ws, oz + W, z1, z2]]) {
           edges.push(
             [[-L / 2, z0, za], [L / 2, z0, za]], [[-L / 2, z0, zb], [L / 2, z0, zb]],
             [[-L / 2, hl, za], [L / 2, hr, za]], [[-L / 2, hl, zb], [L / 2, hr, zb]],
@@ -1044,43 +1537,43 @@
             [[-L / 2, z0, za], [-L / 2, z0, zb]], [[L / 2, z0, za], [L / 2, z0, zb]]
           );
         }
-        addLineSegments(root, edges, 0x0f172a, false);
+        addLineSegments(root, edges, 0x162436, false);
 
-        // Lug front & back outline + hole circles
         for (const zf of [oz + ws, oz + 3 * ws]) {
-          addPolyline(root, lugPts.map(p => [p[0], p[1], zf]), 0x0f172a, false);
-          addPolyline(root, [...holePts, holePts[0]].map(p => [p[0], p[1], zf]), 0x0f172a, false);
+          addPolyline(root, lugPts.map(p => [p[0], p[1], zf]), 0x162436, false);
+          addPolyline(root, [...holePts, holePts[0]].map(p => [p[0], p[1], zf]), 0x162436, false);
         }
         addLineSegments(root, [
           [[-Rl, z0, oz + ws], [-Rl, z0, oz + 3 * ws]],
           [[Rl, z0, oz + ws], [Rl, z0, oz + 3 * ws]]
-        ], 0x0f172a, false);
+        ], 0x162436, false);
 
-        // Highlight key hidden lines in Left View (middle strip right-end edge at z1 & hole top/bottom)
         addLineSegments(hiddenLinesGroup, [
           [[L / 2, z1, oz + ws], [L / 2, z1, oz + 3 * ws]],
           [[0, zc + rh, oz + ws], [0, zc + rh, oz + 3 * ws]],
           [[0, zc - rh, oz + ws], [0, zc - rh, oz + 3 * ws]]
-        ], 0xdc2626, true);
+        ], 0xc8372d, true);
 
-        root.add(ghostGroup);
-        root.add(dotsGroup);
-        root.add(hiddenLinesGroup);
+        root.add(ghostGroup); root.add(dotsGroup); root.add(hiddenLinesGroup);
 
         return {
           root, solidMeshes, ghostGroup, dotsGroup, hiddenLinesGroup, labels: [],
           centerY: 0.92,
+          shortNum: "3",
+          title: "三段斜坡吊耳体",
+          subtitle: "补绘左视图",
+          code: "3 / 交错斜坡与圆孔",
           legend: [
-            { color: "#7dd3fc", text: "前后两条斜坡（左低右高）" },
-            { color: "#fde047", text: "中间斜坡（左高右低，与吊耳同宽）" },
-            { color: "#e2e8f0", text: "下方居中半圆吊耳（带圆通孔）" },
+            { color: "#7cb8e8", text: "前后各 1/4 斜坡（左低右高）" },
+            { color: "#f2d16b", text: "中间 1/2 斜坡（左高右低）" },
+            { color: "#e5eae6", text: "下方居中半圆底圆孔吊耳" }
           ],
-          tip: "切换到「正交(三视图) + 左视图」并打开「半透明透视」：左视图上部前后 1/4 在低端高度为实线，中间 1/2 的右端低边被遮挡呈虚线；下方吊耳内有两条表示圆通孔的水平虚线。"
+          tip: "切到「正交投影 + 左视图」并打开半透明：上部低端高度处前后 1/4 为实线，中间 1/2 的右端低边被遮挡为虚线；吊耳内画两条圆孔水平虚线。"
         };
       }
 
       // =======================================================================
-      // BUILD SOLID 7: 4. 补绘左视图（底通槽 + 上半部斜切开顶槽）
+      // 7. 4. 补绘左视图（底通槽 + 上半部斜切开顶槽）
       // =======================================================================
       function buildSolid7() {
         const root = new THREE.Group();
@@ -1093,106 +1586,78 @@
         const L = 3.6 * sc, W = 2.3 * sc, H = 2.2 * sc;
         const zm = H / 2, zb = 0.52 * sc, zt = 1.68 * sc;
         const wb = 1.95 * sc, wt = 1.35 * sc;
-        const oz = -W / 2; // Back = -W/2, Front = +W/2
-
-        // Diagonal wall spans corner-to-corner (-L/2, Back) -> (+L/2, Front) for 100% consistent Front/Top/Left views
+        const oz = -W / 2;
         const yDiag = (x) => W * (x + L / 2) / L;
-        const y1 = yDiag(-wt / 2);
-        const y2 = yDiag(wt / 2);
+        const y1 = yDiag(-wt / 2), y2 = yDiag(wt / 2);
 
-        const bodyMat = makeMat(0xe2e8f0, 1.0);
-        const topMat = makeMat(0x7dd3fc, 1.0);    // Upper diagonal-cut body
-        const slotMat = makeMat(0xfde047, 1.0);   // Top notch floor
+        const bodyMat = makeMat(0xe5eae6, 1.0);
+        const topMat = makeMat(0x7cb8e8, 1.0);
+        const slotMat = makeMat(0xf2d16b, 1.0);
         solidMeshes.push(bodyMat, topMat, slotMat);
 
-        // 1. Bottom half (Y in [0, zm], Z in [oz, oz+W]): full width L with bottom through-notch (wb, height zb)
         addExtrudeXY(root, bodyMat, [
           [-L / 2, 0], [-wb / 2, 0], [-wb / 2, zb], [wb / 2, zb], [wb / 2, 0], [L / 2, 0], [L / 2, zm], [-L / 2, zm]
         ], oz, oz + W);
 
-        // Helper: extrude a 2D polygon in XZ (x, z_three) upward along Y from y0 to y1
-        function addExtrudeXZ(mat, ptsXZ, y0, y1) {
+        function addExtrudeXZ(mat, ptsXZ, y0, y1_) {
           const shape = new THREE.Shape();
           shape.moveTo(ptsXZ[0][0], -ptsXZ[0][1]);
           for (let i = 1; i < ptsXZ.length; i++) shape.lineTo(ptsXZ[i][0], -ptsXZ[i][1]);
           shape.closePath();
-          const geo = new THREE.ExtrudeGeometry(shape, { depth: y1 - y0, bevelEnabled: false });
+          const geo = new THREE.ExtrudeGeometry(shape, { depth: y1_ - y0, bevelEnabled: false });
           geo.rotateX(-Math.PI / 2);
           geo.translate(0, y0, 0);
           root.add(new THREE.Mesh(geo, mat));
         }
 
-        // 2. Upper half (back-right of diagonal):
-        // (a) Left wing (X in [-L/2, -wt/2]): triangle from Back (-W/2) to diagonal, height zm..H
-        addExtrudeXZ(topMat, [
-          [-L / 2, oz], [-wt / 2, oz], [-wt / 2, oz + y1]
-        ], zm, H);
-        // (b) Middle notched zone (X in [-wt/2, +wt/2]): trapezoid from Back to diagonal, height zm..zt
-        addExtrudeXZ(slotMat, [
-          [-wt / 2, oz], [wt / 2, oz], [wt / 2, oz + y2], [-wt / 2, oz + y1]
-        ], zm, zt);
-        // (c) Right wing (X in [+wt/2, +L/2]): trapezoid from Back to diagonal/Front, height zm..H
-        addExtrudeXZ(topMat, [
-          [wt / 2, oz], [L / 2, oz], [L / 2, oz + W], [wt / 2, oz + y2]
-        ], zm, H);
+        addExtrudeXZ(topMat, [[-L / 2, oz], [-wt / 2, oz], [-wt / 2, oz + y1]], zm, H);
+        addExtrudeXZ(slotMat, [[-wt / 2, oz], [wt / 2, oz], [wt / 2, oz + y2], [-wt / 2, oz + y1]], zm, zt);
+        addExtrudeXZ(topMat, [[wt / 2, oz], [L / 2, oz], [L / 2, oz + W], [wt / 2, oz + y2]], zm, H);
 
-        // Crisp edges
-        const edges = [
-          // Lower half front & back profiles
+        addLineSegments(root, [
           [[-L / 2, 0, oz], [-wb / 2, 0, oz]], [[-wb / 2, 0, oz], [-wb / 2, zb, oz]],
           [[-wb / 2, zb, oz], [wb / 2, zb, oz]], [[wb / 2, zb, oz], [wb / 2, 0, oz]],
-          [[wb / 2, 0, oz], [L / 2, 0, oz]], [[L / 2, 0, oz], [L / 2, zm, oz]],
-          [[-L / 2, 0, oz], [-L / 2, zm, oz]],
+          [[wb / 2, 0, oz], [L / 2, 0, oz]], [[L / 2, 0, oz], [L / 2, zm, oz]], [[-L / 2, 0, oz], [-L / 2, zm, oz]],
           [[-L / 2, 0, oz + W], [-wb / 2, 0, oz + W]], [[-wb / 2, 0, oz + W], [-wb / 2, zb, oz + W]],
           [[-wb / 2, zb, oz + W], [wb / 2, zb, oz + W]], [[wb / 2, zb, oz + W], [wb / 2, 0, oz + W]],
           [[wb / 2, 0, oz + W], [L / 2, 0, oz + W]], [[L / 2, 0, oz + W], [L / 2, zm, oz + W]],
           [[-L / 2, 0, oz + W], [-L / 2, zm, oz + W]], [[-L / 2, zm, oz + W], [L / 2, zm, oz + W]],
-          // Lower cross-Z edges
           [[-L / 2, 0, oz], [-L / 2, 0, oz + W]], [[L / 2, 0, oz], [L / 2, 0, oz + W]],
           [[-L / 2, zm, oz], [-L / 2, zm, oz + W]], [[L / 2, zm, oz], [L / 2, zm, oz + W]],
           [[-wb / 2, 0, oz], [-wb / 2, 0, oz + W]], [[wb / 2, 0, oz], [wb / 2, 0, oz + W]],
           [[-wb / 2, zb, oz], [-wb / 2, zb, oz + W]], [[wb / 2, zb, oz], [wb / 2, zb, oz + W]],
-          // Diagonal base line at Y = zm
-          [[-L / 2, zm, oz], [L / 2, zm, oz + W]],
-          // Upper left wing
+          [[-L / 2, zm, oz], [L / 2, zm, oz + W]], [[-L / 2, zm, oz], [L / 2, zm, oz]],
           [[-L / 2, zm, oz], [-L / 2, H, oz]], [[-L / 2, H, oz], [-wt / 2, H, oz]],
           [[-wt / 2, H, oz], [-wt / 2, H, oz + y1]], [[-wt / 2, H, oz + y1], [-L / 2, H, oz]],
-          [[-wt / 2, zm, oz + y1], [-wt / 2, H, oz + y1]],
-          [[-wt / 2, zt, oz], [-wt / 2, H, oz]],
-          // Upper middle notch floor (at Y = zt)
-          [[-wt / 2, zt, oz], [wt / 2, zt, oz]],
-          [[-wt / 2, zt, oz], [-wt / 2, zt, oz + y1]],
-          [[wt / 2, zt, oz], [wt / 2, zt, oz + y2]],
-          [[-wt / 2, zt, oz + y1], [wt / 2, zt, oz + y2]],
-          // Upper right wing
+          [[-wt / 2, zm, oz + y1], [-wt / 2, H, oz + y1]], [[-wt / 2, zt, oz], [-wt / 2, H, oz]],
+          [[-wt / 2, zt, oz], [wt / 2, zt, oz]], [[-wt / 2, zt, oz], [-wt / 2, zt, oz + y1]],
+          [[wt / 2, zt, oz], [wt / 2, zt, oz + y2]], [[-wt / 2, zt, oz + y1], [wt / 2, zt, oz + y2]],
           [[wt / 2, zt, oz], [wt / 2, H, oz]], [[wt / 2, zt, oz + y2], [wt / 2, H, oz + y2]],
           [[wt / 2, H, oz], [L / 2, H, oz]], [[L / 2, H, oz], [L / 2, H, oz + W]],
           [[L / 2, H, oz + W], [wt / 2, H, oz + y2]], [[wt / 2, H, oz + y2], [wt / 2, H, oz]],
-          [[L / 2, zm, oz], [L / 2, H, oz]], [[L / 2, zm, oz + W], [L / 2, H, oz + W]],
-          [[-L / 2, zm, oz], [L / 2, zm, oz]]
-        ];
-        addLineSegments(root, edges, 0x0f172a, false);
+          [[L / 2, zm, oz], [L / 2, H, oz]], [[L / 2, zm, oz + W], [L / 2, H, oz + W]]
+        ], 0x162436, false);
 
-        // Highlight key hidden lines in Left View
         addLineSegments(hiddenLinesGroup, [
-          [[-wb / 2, zb, oz], [-wb / 2, zb, oz + W]],
-          [[wb / 2, zb, oz], [wb / 2, zb, oz + W]],
+          [[-wb / 2, zb, oz], [-wb / 2, zb, oz + W]], [[wb / 2, zb, oz], [wb / 2, zb, oz + W]],
           [[-wt / 2, zt, oz], [-wt / 2, zt, oz + y1]]
-        ], 0xdc2626, true);
+        ], 0xc8372d, true);
 
-        root.add(ghostGroup);
-        root.add(dotsGroup);
-        root.add(hiddenLinesGroup);
+        root.add(ghostGroup); root.add(dotsGroup); root.add(hiddenLinesGroup);
 
         return {
           root, solidMeshes, ghostGroup, dotsGroup, hiddenLinesGroup, labels: [],
           centerY: 0.78,
+          shortNum: "4",
+          title: "斜切顶槽底通槽体",
+          subtitle: "补绘左视图",
+          code: "4 / 上下交错开槽",
           legend: [
-            { color: "#7dd3fc", text: "上半部斜切凸起（位于斜线后右侧）" },
-            { color: "#fde047", text: "顶部凹槽底面（左半被左翼遮挡）" },
-            { color: "#e2e8f0", text: "下半部底板（底部带前后贯通矩形槽）" },
+            { color: "#7cb8e8", text: "上半部斜切凸起（位于斜线后右侧）" },
+            { color: "#f2d16b", text: "顶部凹槽底面（左段被左翼遮挡）" },
+            { color: "#e5eae6", text: "下半部底板（底部前后贯通矩形槽）" }
           ],
-          tip: "切到「正交(三视图) + 左视图」并打开「半透明透视」：上半部左段（0~y1）槽底被左翼挡住呈虚线，中段（y1~y2）槽底直接可见呈实线，右翼在 y2 处向上台阶。"
+          tip: "切到「正交投影 + 左视图」并打开半透明：下半部底槽呈贯通水平虚线；上半部左段槽底被左翼挡住画虚线，中段直接可见画实线，右侧遇右翼向上台阶。"
         };
       }
 
@@ -1205,18 +1670,34 @@
         solid6: buildSolid6(),
         solid7: buildSolid7()
       };
-      for (const k of Object.keys(models)) {
+      const modelKeys = ["solid1", "solid2", "solid3", "solid4", "solid5", "solid6", "solid7"];
+      for (const k of modelKeys) {
         scene.add(models[k].root);
         models[k].root.visible = (k === "solid1");
       }
 
-      // Label DOM elements pool
+      // Build left specimen index dynamically
+      const specimenList = document.getElementById("specimen-list");
+      modelKeys.forEach((k) => {
+        const m = models[k];
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.id = "tab-" + k;
+        btn.className = "specimen-item" + (k === "solid1" ? " is-active" : "");
+        btn.setAttribute("role", "tab");
+        btn.setAttribute("aria-selected", k === "solid1" ? "true" : "false");
+        btn.innerHTML =
+          `<span class="specimen-num">${m.shortNum}</span>` +
+          `<span class="specimen-text"><span class="specimen-title">${m.title}</span><span class="specimen-sub">${m.subtitle}</span></span>`;
+        btn.addEventListener("click", () => switchModel(k));
+        specimenList.appendChild(btn);
+      });
+
       let labelEls = [];
       function rebuildLabelEls() {
         labelsLayer.innerHTML = "";
         labelEls = [];
-        const m = models[currentModel];
-        for (const item of m.labels) {
+        for (const item of models[currentModel].labels) {
           const el = document.createElement("div");
           el.className = "vertex-label";
           el.textContent = item.text;
@@ -1227,18 +1708,16 @@
 
       function updateSidebarInfo() {
         const m = models[currentModel];
-        const legendList = document.getElementById("legend-list");
-        legendList.innerHTML = m.legend.map(it =>
-          `<div class="flex items-center gap-2">
-            <span class="w-3.5 h-3.5 rounded-sm border border-slate-700 shrink-0" style="background:${it.color}"></span>
-            <span>${it.text}</span>
-          </div>`
+        document.getElementById("legend-list").innerHTML = m.legend.map(it =>
+          `<div class="legend-row"><span class="legend-swatch" style="background:${it.color}"></span><span>${it.text}</span></div>`
         ).join("");
         document.getElementById("study-tip").textContent = m.tip;
+        document.getElementById("tb-name").textContent = m.title;
+        document.getElementById("tb-code").textContent = m.code;
       }
 
       function applyDisplayStates() {
-        for (const key of Object.keys(models)) {
+        for (const key of modelKeys) {
           const m = models[key];
           const op = xrayMode ? 0.42 : 1.0;
           for (const mat of m.solidMeshes) {
@@ -1254,13 +1733,17 @@
         labelsLayer.style.display = showLabels ? "block" : "none";
       }
 
-      // View presets
+      function syncSwitch(btnId, badgeId, isOn) {
+        document.getElementById(btnId).classList.toggle("is-on", isOn);
+        document.getElementById(badgeId).textContent = isOn ? "开" : "关";
+      }
+
       function setViewPreset(name) {
         const cy = models[currentModel].centerY;
         targetCenter.set(0, cy, 0);
         targetRadius = 6.2;
         autoSpin = false;
-        syncToggleBtn("toggle-spin", "badge-spin", false);
+        syncSwitch("toggle-spin", "badge-spin", false);
 
         const labelMap = {
           iso: "等轴测立体图",
@@ -1268,29 +1751,48 @@
           top: "俯视图（正上方）",
           left: "左视图（正左侧）"
         };
-        document.getElementById("view-status").textContent = labelMap[name] || "自定义视角";
+        document.getElementById("view-status").textContent = labelMap[name] || "自由旋转";
 
-        document.querySelectorAll(".view-btn").forEach(b => b.classList.remove("btn-active"));
+        document.querySelectorAll(".view-btn").forEach(b => b.classList.remove("is-active"));
         const activeBtn = document.getElementById("view-" + name);
-        if (activeBtn) activeBtn.classList.add("btn-active");
+        if (activeBtn) activeBtn.classList.add("is-active");
 
         if (name === "iso") {
           targetTheta = -Math.PI * 0.25;
           targetPhi = Math.PI * 0.36;
-          targetUp.set(0, 1, 0);
         } else if (name === "front") {
           targetTheta = 0;
           targetPhi = Math.PI * 0.5;
-          targetUp.set(0, 1, 0);
         } else if (name === "top") {
           targetTheta = 0;
-          targetPhi = 0.002; // almost straight down from +Y; with theta=0, camera is slightly toward +Z so -Z is screen-up
-          targetUp.set(0, 1, 0);
+          targetPhi = 0.002;
         } else if (name === "left") {
           targetTheta = -Math.PI * 0.5;
           targetPhi = Math.PI * 0.5;
-          targetUp.set(0, 1, 0);
         }
+        targetUp.set(0, 1, 0);
+      }
+
+      function switchModel(key) {
+        currentModel = key;
+        for (const k of modelKeys) {
+          models[k].root.visible = (k === key);
+          const btn = document.getElementById("tab-" + k);
+          if (btn) {
+            btn.classList.toggle("is-active", k === key);
+            btn.setAttribute("aria-selected", k === key ? "true" : "false");
+          }
+        }
+        rebuildLabelEls();
+        updateSidebarInfo();
+        setViewPreset("iso");
+      }
+
+      function setProjection(isOrtho) {
+        activeCam = isOrtho ? orthoCam : perspCam;
+        document.getElementById("proj-persp").classList.toggle("is-accent", !isOrtho);
+        document.getElementById("proj-ortho").classList.toggle("is-accent", isOrtho);
+        document.getElementById("proj-status").textContent = isOrtho ? "正交投影（三视图）" : "透视投影";
       }
 
       function updateCameraTransform() {
@@ -1308,13 +1810,51 @@
         orthoCam.lookAt(target);
 
         const aspect = width / height;
-        const zoomScale = radius / 6.2;
-        const halfH = orthoSize * zoomScale;
+        const halfH = orthoSize * (radius / 6.2);
         orthoCam.left = -halfH * aspect;
         orthoCam.right = halfH * aspect;
         orthoCam.top = halfH;
         orthoCam.bottom = -halfH;
         orthoCam.updateProjectionMatrix();
+      }
+
+      function drawAxisGizmo() {
+        const w = axisCanvas.width, h = axisCanvas.height;
+        const cx = w / 2, cy = h / 2, len = 42;
+        axisCtx.clearRect(0, 0, w, h);
+
+        // Extract camera inverse rotation
+        const invQ = activeCam.quaternion.clone().invert();
+        const axes = [
+          { v: new THREE.Vector3(1, 0, 0), label: "X", color: "#c8372d" },
+          { v: new THREE.Vector3(0, 1, 0), label: "Z", color: "#1d4ed8" }, // Engineering Z = vertical Up
+          { v: new THREE.Vector3(0, 0, 1), label: "Y", color: "#15803d" }  // Engineering Y = front-back
+        ];
+        axes.forEach(a => a.v.applyQuaternion(invQ));
+        axes.sort((a, b) => a.v.z - b.v.z);
+
+        axisCtx.lineWidth = 3;
+        axisCtx.font = "bold 20px sans-serif";
+        axisCtx.textAlign = "center";
+        axisCtx.textBaseline = "middle";
+
+        for (const a of axes) {
+          const ex = cx + a.v.x * len;
+          const ey = cy - a.v.y * len;
+          axisCtx.strokeStyle = a.color;
+          axisCtx.beginPath();
+          axisCtx.moveTo(cx, cy);
+          axisCtx.lineTo(ex, ey);
+          axisCtx.stroke();
+
+          axisCtx.fillStyle = a.color;
+          axisCtx.fillText(a.label, cx + a.v.x * (len + 16), cy - a.v.y * (len + 16));
+        }
+
+        axisCtx.fillStyle = "#162436";
+        axisCtx.beginPath();
+        axisCtx.arc(cx, cy, 3.5, 0, Math.PI * 2);
+        axisCtx.fill();
       }
 
       function updateVertexLabels() {
@@ -1326,19 +1866,14 @@
             item.el.style.opacity = "0";
             continue;
           }
-          const sx = (v.x * 0.5 + 0.5) * width;
-          const sy = (-v.y * 0.5 + 0.5) * height;
-          item.el.style.left = sx + "px";
-          item.el.style.top = sy + "px";
+          item.el.style.left = (v.x * 0.5 + 0.5) * width + "px";
+          item.el.style.top = (-v.y * 0.5 + 0.5) * height + "px";
           item.el.style.opacity = "1";
         }
       }
 
-      // Pointer Orbit + Pan + Wheel Zoom
-      let dragging = false;
-      let dragButton = 0;
-      let lastX = 0, lastY = 0;
-      let pinchDist = 0;
+      // Pointer & wheel controls bound strictly to #three-canvas
+      let dragging = false, dragButton = 0, lastX = 0, lastY = 0, pinchDist = 0;
 
       canvas.addEventListener("contextmenu", e => e.preventDefault());
       canvas.addEventListener("pointerdown", e => {
@@ -1347,59 +1882,46 @@
         lastX = e.clientX;
         lastY = e.clientY;
         autoSpin = false;
-        syncToggleBtn("toggle-spin", "badge-spin", false);
+        syncSwitch("toggle-spin", "badge-spin", false);
         canvas.setPointerCapture(e.pointerId);
       });
-
       canvas.addEventListener("pointermove", e => {
         if (!dragging) return;
         const dx = e.clientX - lastX;
         const dy = e.clientY - lastY;
         lastX = e.clientX;
         lastY = e.clientY;
-
         if (dragButton === 2 || e.shiftKey) {
-          // Pan
           const panSpeed = 0.004 * (radius / 6.2);
           const right = new THREE.Vector3().setFromMatrixColumn(activeCam.matrix, 0);
           const up = new THREE.Vector3().setFromMatrixColumn(activeCam.matrix, 1);
           targetCenter.addScaledVector(right, -dx * panSpeed);
           targetCenter.addScaledVector(up, dy * panSpeed);
         } else {
-          // Orbit
           targetTheta -= dx * 0.0085;
           targetPhi = Math.max(0.002, Math.min(Math.PI - 0.02, targetPhi - dy * 0.0085));
           document.getElementById("view-status").textContent = "自由旋转视角";
-          document.querySelectorAll(".view-btn").forEach(b => b.classList.remove("btn-active"));
+          document.querySelectorAll(".view-btn").forEach(b => b.classList.remove("is-active"));
         }
       });
-
       canvas.addEventListener("pointerup", e => {
         dragging = false;
         try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
       });
       canvas.addEventListener("pointercancel", () => { dragging = false; });
-
       canvas.addEventListener("wheel", e => {
         e.preventDefault();
-        const factor = e.deltaY > 0 ? 1.09 : 0.92;
-        targetRadius = Math.max(2.6, Math.min(13.0, targetRadius * factor));
+        targetRadius = Math.max(2.6, Math.min(13.0, targetRadius * (e.deltaY > 0 ? 1.09 : 0.92)));
       }, { passive: false });
-
-      // Two-finger pinch zoom for touch devices
       canvas.addEventListener("touchstart", e => {
         if (e.touches.length === 2) {
           dragging = false;
-          const dx = e.touches[0].clientX - e.touches[1].clientX;
-          const dy = e.touches[0].clientY - e.touches[1].clientY;
-          pinchDist = Math.hypot(dx, dy);
+          pinchDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
         }
       }, { passive: true });
       canvas.addEventListener("touchmove", e => {
         if (e.touches.length === 2 && pinchDist > 0) {
-          const dx = e.touches[0].clientX - e.touches[1].clientX;
-          const dy = e.touches[0].clientY - e.touches[1].clientY;
-          const d = Math.hypot(dx, dy);
+          const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
           if (d > 0) {
             targetRadius = Math.max(2.6, Math.min(13.0, targetRadius * (pinchDist / d)));
             pinchDist = d;
@@ -1407,82 +1929,77 @@
         }
       }, { passive: true });
 
-      // UI Helpers
-      function syncToggleBtn(btnId, badgeId, isOn) {
-        const btn = document.getElementById(btnId);
-        const badge = document.getElementById(badgeId);
-        if (isOn) {
-          btn.classList.add("toggle-active");
-          badge.textContent = "开";
-          badge.className = "text-[11px] px-1.5 py-0.5 rounded bg-blue-100 text-blue-700";
-        } else {
-          btn.classList.remove("toggle-active");
-          badge.textContent = "关";
-          badge.className = "text-[11px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-500";
-        }
-      }
-
-      // Tab buttons
-      const modelKeys = ["solid1", "solid2", "solid3", "solid4", "solid5", "solid6", "solid7"];
-      function switchModel(key) {
-        currentModel = key;
-        for (const k of modelKeys) {
-          models[k].root.visible = (k === key);
-          const btn = document.getElementById("tab-" + k);
-          if (btn) {
-            btn.classList.toggle("btn-active", k === key);
-            btn.classList.toggle("text-slate-600", k !== key);
-          }
-        }
-        rebuildLabelEls();
-        updateSidebarInfo();
-        setViewPreset("iso");
-      }
-
-      for (const k of modelKeys) {
-        const btn = document.getElementById("tab-" + k);
-        if (btn) btn.addEventListener("click", () => switchModel(k));
-      }
-
-      // View buttons
+      // Toolbar & Switch Events
       document.getElementById("view-iso").addEventListener("click", () => setViewPreset("iso"));
       document.getElementById("view-front").addEventListener("click", () => setViewPreset("front"));
       document.getElementById("view-top").addEventListener("click", () => setViewPreset("top"));
       document.getElementById("view-left").addEventListener("click", () => setViewPreset("left"));
+      document.getElementById("view-reset").addEventListener("click", () => setViewPreset("iso"));
 
-      // Projection buttons
-      function setProjection(isOrtho) {
-        useOrtho = isOrtho;
-        activeCam = isOrtho ? orthoCam : perspCam;
-        document.getElementById("proj-persp").classList.toggle("btn-active", !isOrtho);
-        document.getElementById("proj-ortho").classList.toggle("btn-active", isOrtho);
-        document.getElementById("proj-status").textContent = isOrtho ? "正交投影（三视图标准）" : "透视投影";
-      }
       document.getElementById("proj-persp").addEventListener("click", () => setProjection(false));
       document.getElementById("proj-ortho").addEventListener("click", () => setProjection(true));
 
-      // Toggles
       document.getElementById("toggle-xray").addEventListener("click", () => {
         xrayMode = !xrayMode;
-        syncToggleBtn("toggle-xray", "badge-xray", xrayMode);
+        syncSwitch("toggle-xray", "badge-xray", xrayMode);
         applyDisplayStates();
       });
       document.getElementById("toggle-ghost").addEventListener("click", () => {
         showGhost = !showGhost;
-        syncToggleBtn("toggle-ghost", "badge-ghost", showGhost);
+        syncSwitch("toggle-ghost", "badge-ghost", showGhost);
         applyDisplayStates();
       });
       document.getElementById("toggle-labels").addEventListener("click", () => {
         showLabels = !showLabels;
-        syncToggleBtn("toggle-labels", "badge-labels", showLabels);
+        syncSwitch("toggle-labels", "badge-labels", showLabels);
         applyDisplayStates();
       });
       document.getElementById("toggle-spin").addEventListener("click", () => {
         autoSpin = !autoSpin;
-        syncToggleBtn("toggle-spin", "badge-spin", autoSpin);
+        syncSwitch("toggle-spin", "badge-spin", autoSpin);
       });
 
-      // Resize handler
+      // Help Modal Controls
+      const helpModal = document.getElementById("help-modal");
+      const btnHelp = document.getElementById("btn-help");
+      const btnHelpClose = document.getElementById("btn-help-close");
+
+      function setHelpOpen(open) {
+        helpModal.classList.toggle("is-open", open);
+        helpModal.setAttribute("aria-hidden", open ? "false" : "true");
+        btnHelp.classList.toggle("is-active", open);
+        if (open) btnHelpClose.focus();
+        else btnHelp.focus();
+      }
+
+      btnHelp.addEventListener("click", () => setHelpOpen(!helpModal.classList.contains("is-open")));
+      btnHelpClose.addEventListener("click", () => setHelpOpen(false));
+      helpModal.addEventListener("click", e => {
+        if (e.target === helpModal) setHelpOpen(false);
+      });
+
+      // Keyboard shortcuts
+      window.addEventListener("keydown", e => {
+        if (e.metaKey || e.ctrlKey || e.altKey) return;
+        if (e.key === "Escape" && helpModal.classList.contains("is-open")) {
+          setHelpOpen(false);
+          return;
+        }
+        if (e.key === "?" || e.key === "？") {
+          setHelpOpen(!helpModal.classList.contains("is-open"));
+          return;
+        }
+        if (helpModal.classList.contains("is-open")) return;
+        const k = e.key.toLowerCase();
+        if (k >= "1" && k <= "7") switchModel("solid" + k);
+        else if (k === "v") setViewPreset("iso");
+        else if (k === "f") setViewPreset("front");
+        else if (k === "t") setViewPreset("top");
+        else if (k === "l") setViewPreset("left");
+        else if (k === "o") setProjection(activeCam === perspCam);
+        else if (k === "x") document.getElementById("toggle-xray").click();
+      });
+
       function onResize() {
         width = wrap.clientWidth || 800;
         height = wrap.clientHeight || 600;
@@ -1500,12 +2017,9 @@
       onResize();
       setViewPreset("iso");
 
-      // Animation loop
       function animate() {
         requestAnimationFrame(animate);
-        if (autoSpin) {
-          targetTheta += 0.008;
-        }
+        if (autoSpin) targetTheta += 0.008;
         const lerp = 0.14;
         theta += (targetTheta - theta) * lerp;
         phi += (targetPhi - phi) * lerp;
@@ -1515,6 +2029,7 @@
 
         updateCameraTransform();
         renderer.render(scene, activeCam);
+        drawAxisGizmo();
         updateVertexLabels();
       }
       animate();
