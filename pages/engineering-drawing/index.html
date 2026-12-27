@@ -681,7 +681,7 @@
       <aside class="rail-left" aria-label="题目列表">
         <div class="sheet-brand">
           <h1>工程制图 · 立体模型</h1>
-          <p>7 道组合体与截交线练习</p>
+          <p>8 道组合体、截交线与剖视图练习</p>
         </div>
         <div id="specimen-list" class="specimen-list" role="tablist" aria-label="切换题目模型"></div>
       </aside>
@@ -795,7 +795,7 @@
         <div class="help-section">
           <h3>常用快捷键</h3>
           <div class="kbd-grid">
-            <div class="kbd-item"><span class="kbd-key">1–7</span><span>切换七道题目模型</span></div>
+            <div class="kbd-item"><span class="kbd-key">1–8</span><span>切换八道题目模型</span></div>
             <div class="kbd-item"><span class="kbd-key">V</span><span>恢复等轴测立体图</span></div>
             <div class="kbd-item"><span class="kbd-key">F / T / L</span><span>主视图 / 俯视图 / 左视图</span></div>
             <div class="kbd-item"><span class="kbd-key">O</span><span>切换透视 / 正交投影</span></div>
@@ -851,7 +851,7 @@
       const cameraUp = new THREE.Vector3(0, 1, 0);
       const targetUp = new THREE.Vector3(0, 1, 0);
 
-      let currentModel = "solid1";
+      let currentModel = "solid8";
       let xrayMode = false;
       let showGhost = true;
       let showLabels = true;
@@ -1661,6 +1661,239 @@
         };
       }
 
+      // =========================================================================
+      // MODEL 8: 8-8 涵洞出口（八字翼墙 + 端墙圆孔 + 1-1 全剖视图）
+      // =========================================================================
+      function buildSolid8() {
+        const root = new THREE.Group();
+        const solidMeshes = [];
+        const ghostGroup = new THREE.Group();
+        const dotsGroup = new THREE.Group();
+        const hiddenLinesGroup = new THREE.Group();
+
+        const L = 2.20;
+        const xL = -L / 2;       // -1.10 (left/outlet front)
+        const xR = L / 2;        // +1.10 (right/headwall back)
+        const tBase = 0.24;
+        const H = 1.24;
+        const hFront = 0.56;
+        const tHead = 0.34;
+        const xWall = xR - tHead; // 0.76 (inner face of headwall)
+        const xTop = 0.42;        // shoulder where wing wall top turns from flat to sloped
+        const zOutFront = 1.16;
+        const zOutBack = 0.74;
+        const tW = 0.24;          // wing wall horizontal thickness in z
+        const R = 0.36;           // circular culvert radius
+        const yHole = tBase + R + 0.005;
+
+        function zOut(x) {
+          return zOutFront + (zOutBack - zOutFront) * ((x - xL) / L);
+        }
+        function zIn(x) {
+          return zOut(x) - tW;
+        }
+
+        const baseMat = makeMat(0xe2e8f0, 1.0);
+        const wingMat = makeMat(0x7cb8e8, 1.0);
+        const slopeMat = makeMat(0xf2d16b, 1.0);
+        const headMat = makeMat(0xdbe6f2, 1.0);
+        const holeMat = makeMat(0xe89088, 1.0);
+        solidMeshes.push(baseMat, wingMat, slopeMat, headMat, holeMat);
+
+        function addQuad(mat, p0, p1, p2, p3) {
+          root.add(new THREE.Mesh(polyToGeo([p0, p1, p2, p3]), mat));
+        }
+        function addPoly(mat, pts) {
+          root.add(new THREE.Mesh(polyToGeo(pts), mat));
+        }
+
+        // 1. Base Slab (trapezoidal footprint from y=0 to y=tBase)
+        const bFL = [xL, 0, -zOutFront], bFR = [xL, 0, zOutFront];
+        const bBL = [xR, 0, -zOutBack],  bBR = [xR, 0, zOutBack];
+        const tFL = [xL, tBase, -zOutFront], tFR = [xL, tBase, zOutFront];
+        const tBL = [xR, tBase, -zOutBack],  tBR = [xR, tBase, zOutBack];
+        addQuad(baseMat, bFL, bBL, bBR, bFR); // bottom
+        addQuad(baseMat, tFL, tFR, tBR, tBL); // top
+        addQuad(baseMat, bFL, bFR, tFR, tFL); // left end (x = xL)
+        addQuad(baseMat, bBL, tBL, tBR, bBR); // right end (x = xR)
+        addQuad(baseMat, bFL, tFL, tBL, bBL); // back-side outer (-z)
+        addQuad(baseMat, bFR, bBR, tBR, tFR); // front-side outer (+z)
+
+        // 2. Two Splayed Wing Walls (s = -1 and s = +1, x from xL to xWall)
+        const zOutW = zOut(xWall), zInW = zIn(xWall);
+        const zOutT = zOut(xTop),  zInT = zIn(xTop);
+        const zInF = zIn(xL);
+
+        for (const s of [-1, 1]) {
+          // Outer vertical pentagon (xL -> xWall)
+          addPoly(wingMat, [
+            [xL, tBase, s * zOutFront],
+            [xWall, tBase, s * zOutW],
+            [xWall, H, s * zOutW],
+            [xTop, H, s * zOutT],
+            [xL, hFront, s * zOutFront]
+          ]);
+          // Inner vertical pentagon (xL -> xWall)
+          addPoly(wingMat, [
+            [xL, tBase, s * zInF],
+            [xL, hFront, s * zInF],
+            [xTop, H, s * zInT],
+            [xWall, H, s * zInW],
+            [xWall, tBase, s * zInW]
+          ]);
+          // Left end vertical rectangle (x = xL)
+          addQuad(wingMat,
+            [xL, tBase, s * zInF],
+            [xL, tBase, s * zOutFront],
+            [xL, hFront, s * zOutFront],
+            [xL, hFront, s * zInF]
+          );
+          // Sloped top surface (xL -> xTop)
+          addQuad(slopeMat,
+            [xL, hFront, s * zInF],
+            [xL, hFront, s * zOutFront],
+            [xTop, H, s * zOutT],
+            [xTop, H, s * zInT]
+          );
+          // Horizontal top surface of wing wall (xTop -> xWall)
+          addQuad(headMat,
+            [xTop, H, s * zInT],
+            [xTop, H, s * zOutT],
+            [xWall, H, s * zOutW],
+            [xWall, H, s * zInW]
+          );
+        }
+
+        // 3. Headwall (x from xWall to xR, y from tBase to H) with Circular Hole
+        function makeWallFaceWithHole(xPos, halfW) {
+          const shape = new THREE.Shape();
+          shape.moveTo(-halfW, tBase);
+          shape.lineTo(halfW, tBase);
+          shape.lineTo(halfW, H);
+          shape.lineTo(-halfW, H);
+          shape.closePath();
+
+          const hole = new THREE.Path();
+          hole.absarc(0, yHole, R, 0, Math.PI * 2, true);
+          shape.holes.push(hole);
+
+          const geo = new THREE.ShapeGeometry(shape, 48);
+          // ShapeGeometry is in XY (u=z, v=y). Rotate so u->z, v->y, sitting at x=xPos
+          geo.rotateY(Math.PI / 2);
+          geo.translate(xPos, 0, 0);
+          return new THREE.Mesh(geo, headMat);
+        }
+
+        // Exposed inner face of headwall between wing walls (z in [-zInW, +zInW])
+        root.add(makeWallFaceWithHole(xWall, zInW));
+        // Back face of headwall (z in [-zOutBack, +zOutBack])
+        root.add(makeWallFaceWithHole(xR, zOutBack));
+
+        // Top face of headwall (y = H, x from xWall to xR)
+        addQuad(headMat,
+          [xWall, H, -zOutW], [xWall, H, zOutW],
+          [xR, H, zOutBack],  [xR, H, -zOutBack]
+        );
+        // Tapered outer side faces of headwall (s = -1, +1)
+        for (const s of [-1, 1]) {
+          addQuad(wingMat,
+            [xWall, tBase, s * zOutW], [xR, tBase, s * zOutBack],
+            [xR, H, s * zOutBack],     [xWall, H, s * zOutW]
+          );
+        }
+
+        // Inner cylindrical barrel of the culvert hole
+        const cylGeo = new THREE.CylinderGeometry(R, R, tHead, 48, 1, true);
+        cylGeo.rotateZ(Math.PI / 2);
+        cylGeo.translate((xWall + xR) / 2, yHole, 0);
+        root.add(new THREE.Mesh(cylGeo, holeMat));
+
+        // 4. Crisp CAD Edges
+        const edgePairs = [
+          // Base slab bottom & ends
+          [bFL, bFR], [bFR, bBR], [bBR, bBL], [bBL, bFL],
+          [bFL, tFL], [bFR, tFR], [bBL, tBL], [bBR, tBR],
+          [tFL, tFR], [tBL, tBR], [tFL, tBL], [tFR, tBR],
+          // Headwall top & back
+          [[xR, H, -zOutBack], [xR, H, zOutBack]],
+          [[xR, tBase, -zOutBack], [xR, H, -zOutBack]],
+          [[xR, tBase, zOutBack], [xR, H, zOutBack]],
+          [[xWall, H, -zInW], [xWall, H, zInW]],
+          [[xWall, tBase, -zInW], [xWall, tBase, zInW]]
+        ];
+
+        for (const s of [-1, 1]) {
+          edgePairs.push(
+            // Outer wing wall edges
+            [[xL, tBase, s * zOutFront], [xL, hFront, s * zOutFront]],
+            [[xL, hFront, s * zOutFront], [xTop, H, s * zOutT]],
+            [[xTop, H, s * zOutT], [xR, H, s * zOutBack]],
+            // Inner wing wall edges
+            [[xL, tBase, s * zInF], [xL, hFront, s * zInF]],
+            [[xL, hFront, s * zInF], [xTop, H, s * zInT]],
+            [[xTop, H, s * zInT], [xWall, H, s * zInW]],
+            [[xL, tBase, s * zInF], [xWall, tBase, s * zInW]],
+            [[xWall, tBase, s * zInW], [xWall, H, s * zInW]],
+            // Front end top & slope-break crease
+            [[xL, hFront, s * zInF], [xL, hFront, s * zOutFront]],
+            [[xTop, H, s * zInT], [xTop, H, s * zOutT]]
+          );
+        }
+        addLineSegments(root, edgePairs, 0x162436, false);
+
+        // Circular hole rim outlines (front & back of headwall)
+        const rimPairs = [];
+        const segs = 48;
+        for (let i = 0; i < segs; i++) {
+          const a0 = (i / segs) * Math.PI * 2;
+          const a1 = ((i + 1) / segs) * Math.PI * 2;
+          const y0 = yHole + R * Math.sin(a0), z0 = R * Math.cos(a0);
+          const y1 = yHole + R * Math.sin(a1), z1 = R * Math.cos(a1);
+          rimPairs.push([[xWall, y0, z0], [xWall, y1, z1]]);
+          rimPairs.push([[xR, y0, z0], [xR, y1, z1]]);
+        }
+        addLineSegments(root, rimPairs, 0x162436, false);
+
+        // 5. 1-1 Full Section Plane Outline (in ghostGroup & hiddenLinesGroup)
+        const secPairs = [
+          // Base slab full-length cut section on z=0
+          [[xL, 0, 0], [xR, 0, 0]],
+          [[xR, 0, 0], [xR, tBase, 0]],
+          [[xR, tBase, 0], [xL, tBase, 0]],
+          [[xL, tBase, 0], [xL, 0, 0]],
+          // Upper headwall lintel cut section on z=0
+          [[xWall, yHole + R, 0], [xR, yHole + R, 0]],
+          [[xR, yHole + R, 0], [xR, H, 0]],
+          [[xR, H, 0], [xWall, H, 0]],
+          [[xWall, H, 0], [xWall, yHole + R, 0]],
+          // Circular hole tunnel generatrices
+          [[xWall, yHole, -R], [xR, yHole, -R]],
+          [[xWall, yHole, R], [xR, yHole, R]]
+        ];
+        addLineSegments(ghostGroup, secPairs, 0x94a3b8, true);
+        addLineSegments(hiddenLinesGroup, secPairs, 0xc8372d, true);
+
+        root.add(ghostGroup);
+        root.add(dotsGroup);
+        root.add(hiddenLinesGroup);
+
+        return {
+          root, solidMeshes, ghostGroup, dotsGroup, hiddenLinesGroup, labels: [],
+          centerY: 0.58,
+          shortNum: "8-8",
+          title: "涵洞出口（八字翼墙）",
+          subtitle: "全剖主视图与补绘左视图",
+          code: "8-8 / 全剖视图与左视图",
+          legend: [
+            { color: "#f2d16b", text: "八字翼墙斜顶面（左视图呈对称斜梯形）" },
+            { color: "#7cb8e8", text: "翼墙竖直侧壁（由端墙向外对称张开）" },
+            { color: "#e89088", text: "端墙圆形涵洞通孔（底部紧贴底板顶面）" },
+            { color: "#e2e8f0", text: "梯形混凝土底板（1-1 全剖全程画剖面线）" }
+          ],
+          tip: "切到「正交投影 + 主视图」并打开半透明，红色虚线框即为 1-1 全剖视图的混凝土剖切区域（底板通长 + 端墙圆孔上方过梁）；切到「左视图」可核对圆孔、对称斜坡翼墙及后侧端墙外缘竖直虚线。"
+        };
+      }
+
       const models = {
         solid1: buildSolid1(),
         solid2: buildSolid2(),
@@ -1668,12 +1901,13 @@
         solid4: buildSolid4(),
         solid5: buildSolid5(),
         solid6: buildSolid6(),
-        solid7: buildSolid7()
+        solid7: buildSolid7(),
+        solid8: buildSolid8()
       };
-      const modelKeys = ["solid1", "solid2", "solid3", "solid4", "solid5", "solid6", "solid7"];
+      const modelKeys = ["solid1", "solid2", "solid3", "solid4", "solid5", "solid6", "solid7", "solid8"];
       for (const k of modelKeys) {
         scene.add(models[k].root);
-        models[k].root.visible = (k === "solid1");
+        models[k].root.visible = (k === "solid8");
       }
 
       // Build left specimen index dynamically
@@ -1683,9 +1917,9 @@
         const btn = document.createElement("button");
         btn.type = "button";
         btn.id = "tab-" + k;
-        btn.className = "specimen-item" + (k === "solid1" ? " is-active" : "");
+        btn.className = "specimen-item" + (k === currentModel ? " is-active" : "");
         btn.setAttribute("role", "tab");
-        btn.setAttribute("aria-selected", k === "solid1" ? "true" : "false");
+        btn.setAttribute("aria-selected", k === currentModel ? "true" : "false");
         btn.innerHTML =
           `<span class="specimen-num">${m.shortNum}</span>` +
           `<span class="specimen-text"><span class="specimen-title">${m.title}</span><span class="specimen-sub">${m.subtitle}</span></span>`;
@@ -1991,7 +2225,7 @@
         }
         if (helpModal.classList.contains("is-open")) return;
         const k = e.key.toLowerCase();
-        if (k >= "1" && k <= "7") switchModel("solid" + k);
+        if (k >= "1" && k <= "8") switchModel("solid" + k);
         else if (k === "v") setViewPreset("iso");
         else if (k === "f") setViewPreset("front");
         else if (k === "t") setViewPreset("top");
