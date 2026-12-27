@@ -681,7 +681,7 @@
       <aside class="rail-left" aria-label="题目列表">
         <div class="sheet-brand">
           <h1>工程制图 · 立体模型</h1>
-          <p>8 道组合体、截交线与剖视图练习</p>
+          <p>9 道组合体、截交线与剖视图练习</p>
         </div>
         <div id="specimen-list" class="specimen-list" role="tablist" aria-label="切换题目模型"></div>
       </aside>
@@ -795,7 +795,7 @@
         <div class="help-section">
           <h3>常用快捷键</h3>
           <div class="kbd-grid">
-            <div class="kbd-item"><span class="kbd-key">1–8</span><span>切换八道题目模型</span></div>
+            <div class="kbd-item"><span class="kbd-key">1–9</span><span>切换九道题目模型</span></div>
             <div class="kbd-item"><span class="kbd-key">V</span><span>恢复等轴测立体图</span></div>
             <div class="kbd-item"><span class="kbd-key">F / T / L</span><span>主视图 / 俯视图 / 左视图</span></div>
             <div class="kbd-item"><span class="kbd-key">O</span><span>切换透视 / 正交投影</span></div>
@@ -851,7 +851,7 @@
       const cameraUp = new THREE.Vector3(0, 1, 0);
       const targetUp = new THREE.Vector3(0, 1, 0);
 
-      let currentModel = "solid8";
+      let currentModel = "solid9";
       let xrayMode = false;
       let showGhost = true;
       let showLabels = true;
@@ -1894,6 +1894,224 @@
         };
       }
 
+      // =========================================================================
+      // MODEL 9: 8-10 凸耳开槽支座（左视图全剖 + 补绘俯视图）
+      // =========================================================================
+      function buildSolid9() {
+        const root = new THREE.Group();
+        const solidMeshes = [];
+        const ghostGroup = new THREE.Group();
+        const dotsGroup = new THREE.Group();
+        const hiddenLinesGroup = new THREE.Group();
+
+        const L = 2.10;
+        const xL = -L / 2, xR = L / 2;     // -1.05 .. +1.05
+        const wMid = 1.34;
+        const xmL = -wMid / 2, xmR = wMid / 2; // -0.67 .. +0.67
+        const sideW = (L - wMid) / 2;      // 0.38
+
+        const z0 = -0.86;                  // back face
+        const z1 = -0.52;                  // inner face of back wall (thickness 0.34)
+        const z2 = 0.02;                   // inner face of front wall (cavity depth 0.54)
+        const z3 = 0.36;                   // front face of front wall / top of slope (thickness 0.34)
+        const z4 = 0.86;                   // frontmost face of base plate (slope run 0.50)
+
+        const tBase = 0.28;
+        const hBody = 1.06;
+        const rOut = 0.46;                 // top of lug = 1.52
+        const rIn = 0.26;                  // hole/notch bottom = 0.80, hole top = 1.32
+
+        const baseMat = makeMat(0xe2e8f0, 1.0);
+        const sideMat = makeMat(0x7cb8e8, 1.0);
+        const wallMat = makeMat(0xdbe6f2, 1.0);
+        const holeMat = makeMat(0xe89088, 1.0);
+        const slopeMat = makeMat(0xf2d16b, 1.0);
+        solidMeshes.push(baseMat, sideMat, wallMat, holeMat, slopeMat);
+
+        // 1. Base Plate (full L x tBase x (z4 - z0))
+        addExtrudeXY(root, baseMat, [
+          [xL, 0], [xR, 0], [xR, tBase], [xL, tBase]
+        ], z0, z4);
+
+        // 2. Left & Right Side Blocks (sloped at front z3 -> z4)
+        function addSideBlock(xStart, widthX) {
+          const shape = new THREE.Shape();
+          // Shape in (z, y), rotated around Y by -PI/2 maps (u,v,w)->(w, v, u)? Let's build via polyToGeo for exact faces & slope color!
+          const x0 = xStart, x1 = xStart + widthX;
+          const addQ = (mat, pts) => root.add(new THREE.Mesh(polyToGeo(pts), mat));
+          // Outer & inner vertical side faces
+          addQ(sideMat, [[x0, tBase, z0], [x0, tBase, z4], [x0, hBody, z3], [x0, hBody, z0]]);
+          addQ(sideMat, [[x1, tBase, z0], [x1, hBody, z0], [x1, hBody, z3], [x1, tBase, z4]]);
+          // Back vertical face (z0)
+          addQ(sideMat, [[x0, tBase, z0], [x1, tBase, z0], [x1, hBody, z0], [x0, hBody, z0]]);
+          // Top flat face (z0..z3)
+          addQ(sideMat, [[x0, hBody, z0], [x0, hBody, z3], [x1, hBody, z3], [x1, hBody, z0]]);
+          // Front sloped face (z3..z4) highlighted in warm yellow
+          addQ(slopeMat, [[x0, hBody, z3], [x0, tBase, z4], [x1, tBase, z4], [x1, hBody, z3]]);
+        }
+        addSideBlock(xL, sideW);
+        addSideBlock(xmR, sideW);
+
+        // 3. Back Wall + Semicircular Lug with Circular Through-Hole (z0..z1, x in [xmL, xmR])
+        const backShape = new THREE.Shape();
+        backShape.moveTo(xmL, tBase);
+        backShape.lineTo(xmR, tBase);
+        backShape.lineTo(xmR, hBody);
+        backShape.lineTo(rOut, hBody);
+        backShape.absarc(0, hBody, rOut, 0, Math.PI, false);
+        backShape.lineTo(xmL, hBody);
+        backShape.closePath();
+
+        const holePath = new THREE.Path();
+        holePath.absarc(0, hBody, rIn, 0, Math.PI * 2, true);
+        backShape.holes.push(holePath);
+
+        const backGeo = new THREE.ExtrudeGeometry(backShape, { depth: z1 - z0, bevelEnabled: false, curveSegments: 48 });
+        backGeo.translate(0, 0, z0);
+        root.add(new THREE.Mesh(backGeo, wallMat));
+
+        // Highlight inner cylindrical barrel of back hole
+        const holeCyl = new THREE.CylinderGeometry(rIn - 0.002, rIn - 0.002, z1 - z0 - 0.002, 48, 1, true);
+        holeCyl.rotateX(Math.PI / 2);
+        holeCyl.translate(0, hBody, (z0 + z1) / 2);
+        root.add(new THREE.Mesh(holeCyl, holeMat));
+
+        // 4. Front Wall with Coaxial Semicircular U-Notch (z2..z3, x in [xmL, xmR])
+        const frontShape = new THREE.Shape();
+        frontShape.moveTo(xmL, tBase);
+        frontShape.lineTo(xmR, tBase);
+        frontShape.lineTo(xmR, hBody);
+        frontShape.lineTo(rIn, hBody);
+        frontShape.absarc(0, hBody, rIn, 0, -Math.PI, true);
+        frontShape.lineTo(xmL, hBody);
+        frontShape.closePath();
+
+        const frontGeo = new THREE.ExtrudeGeometry(frontShape, { depth: z3 - z2, bevelEnabled: false, curveSegments: 48 });
+        frontGeo.translate(0, 0, z2);
+        root.add(new THREE.Mesh(frontGeo, wallMat));
+
+        // Highlight inner semicircular groove of front U-notch
+        const notchSegs = 32;
+        const notchVerts = [];
+        for (let i = 0; i < notchSegs; i++) {
+          const a0 = -Math.PI * (i / notchSegs);
+          const a1 = -Math.PI * ((i + 1) / notchSegs);
+          const rr = rIn - 0.002;
+          const x0n = rr * Math.cos(a0), y0n = hBody + rr * Math.sin(a0);
+          const x1n = rr * Math.cos(a1), y1n = hBody + rr * Math.sin(a1);
+          notchVerts.push(x0n, y0n, z2 + 0.001, x1n, y1n, z2 + 0.001, x1n, y1n, z3 - 0.001);
+          notchVerts.push(x0n, y0n, z2 + 0.001, x1n, y1n, z3 - 0.001, x0n, y0n, z3 - 0.001);
+        }
+        const notchGeo = new THREE.BufferGeometry();
+        notchGeo.setAttribute("position", new THREE.Float32BufferAttribute(notchVerts, 3));
+        notchGeo.computeVertexNormals();
+        root.add(new THREE.Mesh(notchGeo, holeMat));
+
+        // 5. Crisp CAD Edges
+        const edgePairs = [
+          // Base plate
+          [[xL, 0, z0], [xR, 0, z0]], [[xR, 0, z0], [xR, 0, z4]],
+          [[xR, 0, z4], [xL, 0, z4]], [[xL, 0, z4], [xL, 0, z0]],
+          [[xL, 0, z0], [xL, tBase, z0]], [[xR, 0, z0], [xR, tBase, z0]],
+          [[xL, 0, z4], [xL, tBase, z4]], [[xR, 0, z4], [xR, tBase, z4]],
+          [[xL, tBase, z4], [xR, tBase, z4]], [[xL, tBase, z0], [xR, tBase, z0]],
+          [[xL, tBase, z0], [xL, tBase, z4]], [[xR, tBase, z0], [xR, tBase, z4]],
+          // Back & front wall bottoms in middle cavity & front deck
+          [[xmL, tBase, z1], [xmR, tBase, z1]],
+          [[xmL, tBase, z2], [xmR, tBase, z2]],
+          [[xmL, tBase, z3], [xmR, tBase, z3]],
+          // Back wall shoulders & vertical corners
+          [[xmL, hBody, z0], [-rOut, hBody, z0]], [[rOut, hBody, z0], [xmR, hBody, z0]],
+          [[xmL, hBody, z1], [-rOut, hBody, z1]], [[rOut, hBody, z1], [xmR, hBody, z1]],
+          [[-rOut, hBody, z0], [-rOut, hBody, z1]], [[rOut, hBody, z0], [rOut, hBody, z1]],
+          [[xmL, tBase, z1], [xmL, hBody, z1]], [[xmR, tBase, z1], [xmR, hBody, z1]],
+          // Front wall top shoulders & U-notch lips
+          [[xmL, hBody, z2], [-rIn, hBody, z2]], [[rIn, hBody, z2], [xmR, hBody, z2]],
+          [[xmL, hBody, z3], [-rIn, hBody, z3]], [[rIn, hBody, z3], [xmR, hBody, z3]],
+          [[-rIn, hBody, z2], [-rIn, hBody, z3]], [[rIn, hBody, z2], [rIn, hBody, z3]],
+          [[xmL, tBase, z2], [xmL, hBody, z2]], [[xmR, tBase, z2], [xmR, hBody, z2]],
+          [[xmL, tBase, z3], [xmL, hBody, z3]], [[xmR, tBase, z3], [xmR, hBody, z3]]
+        ];
+
+        // Side block outer/inner/sloped edges
+        for (const [xa, xb] of [[xL, xmL], [xmR, xR]]) {
+          edgePairs.push(
+            [[xa, tBase, z0], [xa, hBody, z0]], [[xb, tBase, z0], [xb, hBody, z0]],
+            [[xa, hBody, z0], [xb, hBody, z0]],
+            [[xa, hBody, z0], [xa, hBody, z3]], [[xb, hBody, z0], [xb, hBody, z3]],
+            [[xa, hBody, z3], [xb, hBody, z3]],
+            [[xa, hBody, z3], [xa, tBase, z4]], [[xb, hBody, z3], [xb, tBase, z4]],
+            [[xa, tBase, z4], [xb, tBase, z4]]
+          );
+        }
+
+        // Arcs: back lug outer semicircle, back circular hole, front U-notch lower semicircle
+        const arcSegs = 40;
+        for (let i = 0; i < arcSegs; i++) {
+          // Outer lug semicircle (0 .. PI)
+          const a0 = Math.PI * (i / arcSegs), a1 = Math.PI * ((i + 1) / arcSegs);
+          edgePairs.push(
+            [[rOut * Math.cos(a0), hBody + rOut * Math.sin(a0), z0], [rOut * Math.cos(a1), hBody + rOut * Math.sin(a1), z0]],
+            [[rOut * Math.cos(a0), hBody + rOut * Math.sin(a0), z1], [rOut * Math.cos(a1), hBody + rOut * Math.sin(a1), z1]]
+          );
+          // Full back hole (0 .. 2*PI)
+          const c0 = Math.PI * 2 * (i / arcSegs), c1 = Math.PI * 2 * ((i + 1) / arcSegs);
+          edgePairs.push(
+            [[rIn * Math.cos(c0), hBody + rIn * Math.sin(c0), z0], [rIn * Math.cos(c1), hBody + rIn * Math.sin(c1), z0]],
+            [[rIn * Math.cos(c0), hBody + rIn * Math.sin(c0), z1], [rIn * Math.cos(c1), hBody + rIn * Math.sin(c1), z1]]
+          );
+          // Front U-notch lower semicircle (0 .. -PI)
+          const u0 = -Math.PI * (i / arcSegs), u1 = -Math.PI * ((i + 1) / arcSegs);
+          edgePairs.push(
+            [[rIn * Math.cos(u0), hBody + rIn * Math.sin(u0), z2], [rIn * Math.cos(u1), hBody + rIn * Math.sin(u1), z2]],
+            [[rIn * Math.cos(u0), hBody + rIn * Math.sin(u0), z3], [rIn * Math.cos(u1), hBody + rIn * Math.sin(u1), z3]]
+          );
+        }
+        addLineSegments(root, edgePairs, 0x162436, false);
+
+        // 6. Symmetry Full-Section Plane (x = 0) Highlight for Left View
+        const secPairs = [
+          // Lower continuous L-U-shaped metal section at x=0
+          [[0, 0, z0], [0, 0, z4]],
+          [[0, 0, z4], [0, tBase, z4]],
+          [[0, tBase, z4], [0, tBase, z3]],
+          [[0, tBase, z3], [0, hBody - rIn, z3]],
+          [[0, hBody - rIn, z3], [0, hBody - rIn, z2]],
+          [[0, hBody - rIn, z2], [0, tBase, z2]],
+          [[0, tBase, z2], [0, tBase, z1]],
+          [[0, tBase, z1], [0, hBody - rIn, z1]],
+          [[0, hBody - rIn, z1], [0, hBody - rIn, z0]],
+          [[0, hBody - rIn, z0], [0, 0, z0]],
+          // Upper lug crown section above circular hole at x=0
+          [[0, hBody + rIn, z0], [0, hBody + rIn, z1]],
+          [[0, hBody + rIn, z1], [0, hBody + rOut, z1]],
+          [[0, hBody + rOut, z1], [0, hBody + rOut, z0]],
+          [[0, hBody + rOut, z0], [0, hBody + rIn, z0]]
+        ];
+        addLineSegments(ghostGroup, secPairs, 0x94a3b8, true);
+        addLineSegments(hiddenLinesGroup, secPairs, 0xc8372d, true);
+
+        root.add(ghostGroup);
+        root.add(dotsGroup);
+        root.add(hiddenLinesGroup);
+
+        return {
+          root, solidMeshes, ghostGroup, dotsGroup, hiddenLinesGroup, labels: [],
+          centerY: 0.72,
+          shortNum: "8-10",
+          title: "凸耳开槽支座",
+          subtitle: "左视图全剖与补绘俯视图",
+          code: "8-10 / 左视图全剖与俯视图",
+          legend: [
+            { color: "#dbe6f2", text: "后壁半圆凸耳与前壁（中间为矩形空腔）" },
+            { color: "#e89088", text: "后壁圆孔与前壁同轴半圆槽（圆心齐平）" },
+            { color: "#7cb8e8", text: "左右两侧直壁（位于空腔两侧）" },
+            { color: "#f2d16b", text: "两侧前端斜坡（位于对称面外侧，剖视不画剖面线）" }
+          ],
+          tip: "切到「正交投影 + 左视图」并打开半透明，红色虚线框即为对称全剖的金属剖切区域（注意前壁半圆槽上方和前端两侧斜坡均不画剖面线）；切到「俯视图」可见后壁圆孔画两条虚线、前壁半圆槽开口朝上画两条实线。"
+        };
+      }
+
       const models = {
         solid1: buildSolid1(),
         solid2: buildSolid2(),
@@ -1902,12 +2120,13 @@
         solid5: buildSolid5(),
         solid6: buildSolid6(),
         solid7: buildSolid7(),
-        solid8: buildSolid8()
+        solid8: buildSolid8(),
+        solid9: buildSolid9()
       };
-      const modelKeys = ["solid1", "solid2", "solid3", "solid4", "solid5", "solid6", "solid7", "solid8"];
+      const modelKeys = ["solid1", "solid2", "solid3", "solid4", "solid5", "solid6", "solid7", "solid8", "solid9"];
       for (const k of modelKeys) {
         scene.add(models[k].root);
-        models[k].root.visible = (k === "solid8");
+        models[k].root.visible = (k === "solid9");
       }
 
       // Build left specimen index dynamically
@@ -2225,7 +2444,7 @@
         }
         if (helpModal.classList.contains("is-open")) return;
         const k = e.key.toLowerCase();
-        if (k >= "1" && k <= "8") switchModel("solid" + k);
+        if (k >= "1" && k <= "9") switchModel("solid" + k);
         else if (k === "v") setViewPreset("iso");
         else if (k === "f") setViewPreset("front");
         else if (k === "t") setViewPreset("top");
